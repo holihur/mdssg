@@ -28,6 +28,7 @@ func parseGantt(src string) (*Scene, error) {
 	section := ""
 	dateLayout := "2006-01-02"
 	title := ""
+	axisFormat := ""
 	excludeWeekend := false
 	for _, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
@@ -41,7 +42,10 @@ func parseGantt(src string) (*Scene, error) {
 		case strings.HasPrefix(lower, "title "):
 			title = unquote(strings.TrimSpace(line[6:]))
 			continue
-		case strings.HasPrefix(lower, "axisformat ") || strings.HasPrefix(lower, "todaymarker"):
+		case strings.HasPrefix(lower, "axisformat "):
+			axisFormat = strings.TrimSpace(line[len("axisFormat "):])
+			continue
+		case strings.HasPrefix(lower, "todaymarker"):
 			continue
 		case strings.HasPrefix(lower, "excludes "):
 			if strings.Contains(lower, "weekend") {
@@ -236,12 +240,24 @@ func parseGantt(src string) (*Scene, error) {
 	for i := 0; i <= 6; i++ {
 		x := margin + labelW + chartW*float64(i)/6
 		scene.addLine(Line{X1: x, Y1: baseY, X2: x, Y2: baseY + 5, Stroke: ColorBorder, Width: 1})
-		scene.addText(Text{X: x, Y: baseY + 18, Content: min.Add(time.Duration(float64(span) * float64(i) / 6)).Format("01-02"), Size: 9, Anchor: AnchorMiddle, Color: ColorMuted})
+		scene.addText(Text{X: x, Y: baseY + 18, Content: ganttTick(min.Add(time.Duration(float64(span)*float64(i)/6)), axisFormat), Size: 9, Anchor: AnchorMiddle, Color: ColorMuted})
 	}
 	scene.Width = margin + labelW + chartW + margin
 	scene.Height = baseY + 34
 	scene.fit()
 	return scene, nil
+}
+
+func ganttTick(t time.Time, format string) string {
+	format = strings.TrimSpace(format)
+	if format == "" {
+		return t.Format("01-02")
+	}
+	if strings.Contains(format, "%s") {
+		return strconv.FormatInt(t.Unix(), 10)
+	}
+	repl := strings.NewReplacer("%Y", "2006", "%m", "01", "%d", "02", "%H", "15", "%M", "04", "%j", "002")
+	return t.Format(repl.Replace(format))
 }
 
 func addGanttDuration(start time.Time, s string, excludeWeekend bool) time.Time {

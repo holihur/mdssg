@@ -102,8 +102,10 @@ func parseC4(src string) (*Scene, error) {
 					label = unquote(args[1])
 				}
 				n := ensure(id, label)
-				if len(args) >= 3 && strings.TrimSpace(args[2]) != "" {
-					n.attrs = []string{unquote(args[2])}
+				for ai := 2; ai < len(args); ai++ {
+					if v := strings.TrimSpace(args[ai]); v != "" {
+						n.attrs = append(n.attrs, unquote(v))
+					}
 				}
 			}
 			// A boundary opening brace may share the same line.

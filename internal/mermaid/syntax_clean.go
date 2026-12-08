@@ -60,3 +60,15 @@ func stripStyleClass(s string) string {
 	}
 	return strings.TrimSpace(s)
 }
+
+// splitStyleClass extracts a trailing :::class token from a node reference.
+func splitStyleClass(s string) (string, string) {
+	if i := strings.Index(s, ":::"); i >= 0 {
+		class := strings.TrimSpace(s[i+3:])
+		if j := strings.IndexAny(class, " \t"); j >= 0 {
+			class = class[:j]
+		}
+		return strings.TrimSpace(s[:i]), class
+	}
+	return strings.TrimSpace(s), ""
+}

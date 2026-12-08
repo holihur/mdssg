@@ -30,19 +30,27 @@ func parseER(src string) (*Scene, error) {
 			continue
 		}
 		lower := strings.ToLower(line)
-		if strings.HasPrefix(lower, "erdiagram") || strings.HasPrefix(lower, "direction ") ||
-			strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "style ") {
+		if strings.HasPrefix(lower, "erdiagram") || strings.HasPrefix(lower, "direction ") {
+			continue
+		}
+		if strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "class ") || strings.HasPrefix(lower, "style ") {
+			handleStyleLine(p, line)
 			continue
 		}
 		if strings.HasSuffix(line, "{") && !strings.Contains(line, "--") && !strings.Contains(line, "..") {
 			raw := strings.TrimSpace(strings.TrimSuffix(line, "{"))
-			name, label := parseEntityName(raw)
+			rawName, rawLabel := parseEntityName(raw)
+			name, class := splitStyleClass(rawName)
+			label := stripStyleClass(rawLabel)
 			if name == "" {
 				return nil, diagnose("erDiagram", i+1, "entity has no name")
 			}
 			n := p.node(name)
 			n.shape = shapeEntity
 			n.label = label
+			if class != "" {
+				n.classes = append(n.classes, class)
+			}
 			for i+1 < len(lines) {
 				i++
 				attr := strings.TrimSpace(lines[i])
@@ -70,8 +78,8 @@ func parseER(src string) (*Scene, error) {
 			}
 			continue
 		}
-		left := stripStyleClass(strings.TrimSpace(line[:idx]))
-		right := stripStyleClass(strings.TrimSpace(line[idx+len(op):]))
+		left := strings.TrimSpace(line[:idx])
+		right := strings.TrimSpace(line[idx+len(op):])
 		label := ""
 		if colon := findRelationColon(right); colon >= 0 {
 			label = stripStyleClass(strings.TrimSpace(right[colon+1:]))
@@ -79,11 +87,19 @@ func parseER(src string) (*Scene, error) {
 		}
 		leftCard, leftName := splitERCard(left, true)
 		rightCard, rightName := splitERCard(right, false)
+		leftName, leftClass := splitStyleClass(leftName)
+		rightName, rightClass := splitStyleClass(rightName)
 		if leftName == "" || rightName == "" {
 			return nil, diagnose("erDiagram", i+1, "relation is missing an entity")
 		}
 		from, to := p.node(leftName), p.node(rightName)
 		from.shape, to.shape = shapeEntity, shapeEntity
+		if leftClass != "" {
+			from.classes = append(from.classes, leftClass)
+		}
+		if rightClass != "" {
+			to.classes = append(to.classes, rightClass)
+		}
 		p.edges = append(p.edges, &flowEdge{
 			from: from, to: to, label: label,
 			er: &erRelation{leftCard: leftCard, rightCard: rightCard},
@@ -92,6 +108,7 @@ func parseER(src string) (*Scene, error) {
 	if len(p.order) == 0 {
 		return nil, fmt.Errorf("empty ER diagram")
 	}
+	p.resolveStyles()
 	p.measure()
 	scene := p.layout("TB")
 	scene.fit()

@@ -14,6 +14,10 @@ func parseRequirement(src string) (*Scene, error) {
 			continue
 		}
 		lower := strings.ToLower(line)
+		if strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "class ") || strings.HasPrefix(lower, "style ") {
+			handleStyleLine(p, line)
+			continue
+		}
 		if (strings.HasPrefix(lower, "requirement ") || strings.HasPrefix(lower, "element ") ||
 			strings.HasSuffix(lower, "requirement ") || strings.HasPrefix(lower, "functionalrequirement ") ||
 			strings.HasPrefix(lower, "performancerequirement ") || strings.HasPrefix(lower, "interfacerequirement ") ||
@@ -28,8 +32,11 @@ func parseRequirement(src string) (*Scene, error) {
 			if name == "" {
 				return nil, diagnose("requirement", i+1, "declaration has no name")
 			}
-			name = stripStyleClass(unquote(name))
+			name, class := splitStyleClass(unquote(name))
 			n := p.node(name)
+			if class != "" {
+				n.classes = append(n.classes, class)
+			}
 			n.shape = shapeEntity
 			n.label = name
 			for i+1 < len(lines) {
@@ -86,6 +93,7 @@ func parseRequirement(src string) (*Scene, error) {
 	if len(p.order) == 0 {
 		return nil, diagnose("requirement", headerLine(src), "empty requirement diagram")
 	}
+	p.resolveStyles()
 	p.measure()
 	scene := p.layout("TB")
 	scene.fit()

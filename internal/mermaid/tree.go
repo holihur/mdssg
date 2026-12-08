@@ -27,7 +27,12 @@ func splitTreeViewLine(raw string) (int, string) {
 func cleanTreeViewLabel(s string) string {
 	s = strings.TrimSpace(s)
 	if idx := strings.Index(s, "##"); idx >= 0 {
-		s = strings.TrimSpace(s[:idx])
+		desc := strings.TrimSpace(s[idx+2:])
+		if desc != "" {
+			s = strings.TrimSpace(s[:idx]) + " — " + desc
+		} else {
+			s = strings.TrimSpace(s[:idx])
+		}
 	}
 	for {
 		idx := strings.Index(s, ":::")
@@ -170,7 +175,11 @@ func parseTree(src string) (*Scene, error) {
 		left, top := n.x, n.y-n.h/2
 		nodeID := "tree-" + strconv.Itoa(len(scene.Nodes))
 		scene.Nodes = append(scene.Nodes, SceneNode{ID: nodeID, Label: n.label, X: n.x + n.w/2, Y: n.y, W: n.w, H: n.h})
-		scene.addRect(Rect{X: left, Y: top, W: n.w, H: n.h, RX: n.h / 2, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
+		fill, stroke, strokeSize := ColorSurface, ColorSurface, 0.0
+		if treeView {
+			stroke, strokeSize = ColorBorder, 1.2
+		}
+		scene.addRect(Rect{X: left, Y: top, W: n.w, H: n.h, RX: n.h / 2, Fill: fill, Stroke: stroke, StrokeSize: strokeSize})
 		scene.addText(Text{X: left + n.w/2, Y: top + n.h/2 + 4, Content: n.label, Size: 12, Anchor: AnchorMiddle, Color: ColorText})
 		for _, c := range n.children {
 			scene.addLine(Line{X1: left + n.w, Y1: n.y, X2: c.x, Y2: c.y, Stroke: ColorBorder, Width: 1.2})

@@ -15,10 +15,17 @@ type vennRegion struct {
 	kind  string
 }
 
+type vennText struct {
+	label  string
+	anchor string
+}
+
 func parseVenn(src string) (*Scene, error) {
 	var sets []vennSet
 	var regions []vennRegion
+	var texts []vennText
 	title := ""
+	lastAnchor := ""
 	for _, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "%%") || strings.HasPrefix(strings.ToLower(line), "venn") {
@@ -34,6 +41,7 @@ func parseVenn(src string) (*Scene, error) {
 				return nil, diagnose("venn", headerLine(src), "set has no id")
 			}
 			sets = append(sets, vennSet{id: id, label: label})
+			lastAnchor = id
 		case strings.HasPrefix(lower, "union ") || strings.HasPrefix(lower, "intersection "):
 			kind := "union"
 			rest := strings.TrimSpace(line[len("union "):])
@@ -46,6 +54,12 @@ func parseVenn(src string) (*Scene, error) {
 				continue
 			}
 			regions = append(regions, vennRegion{ids: ids, label: label, kind: kind})
+			lastAnchor = kind + ":" + strings.Join(ids, ",")
+		case strings.HasPrefix(lower, "text "):
+			id, label := vennSelector(strings.TrimSpace(line[5:]))
+			if id != "" {
+				texts = append(texts, vennText{label: label, anchor: lastAnchor})
+			}
 		}
 	}
 	if len(sets) == 0 {
@@ -81,6 +95,7 @@ func parseVenn(src string) (*Scene, error) {
 		scene.Nodes = append(scene.Nodes, SceneNode{ID: s.id, Label: s.label, X: cx + o.X, Y: cy + o.Y, W: 2 * r, H: 2 * r})
 		_ = i
 	}
+	regionPos := map[string]Point{}
 	for _, reg := range regions {
 		var x, y float64
 		found := 0
@@ -101,7 +116,24 @@ func parseVenn(src string) (*Scene, error) {
 			y += 12
 		}
 		scene.addText(Text{X: x, Y: y, Content: reg.label, Size: 12, Bold: true, Anchor: AnchorMiddle, Color: ColorText})
+		key := reg.kind + ":" + strings.Join(reg.ids, ",")
+		regionPos[key] = Point{X: x, Y: y}
 		scene.Nodes = append(scene.Nodes, SceneNode{ID: reg.kind + "-" + strings.Join(reg.ids, "-"), Label: reg.label, X: x, Y: y})
+	}
+	setPos := map[string]Point{}
+	for _, s := range sets {
+		setPos[s.id] = Point{X: cx + s.offset.X, Y: cy + s.offset.Y}
+	}
+	for _, tx := range texts {
+		p, ok := setPos[tx.anchor]
+		if !ok {
+			p, ok = regionPos[tx.anchor]
+		}
+		if !ok {
+			p = Point{X: cx, Y: cy}
+		}
+		scene.addText(Text{X: p.X, Y: p.Y + 24, Content: tx.label, Size: 10, Anchor: AnchorMiddle, Color: ColorText})
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: "venn-text-" + sanitizeID(tx.label), Label: tx.label, X: p.X, Y: p.Y + 24})
 	}
 	scene.Width = cx + r + 100
 	scene.Height = cy + r + 100

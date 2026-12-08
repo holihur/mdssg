@@ -14,6 +14,8 @@ type classInfo struct {
 	annotation string
 	namespace  string
 	members    []string
+	classes    []string
+	style      flowStyle
 	order      int
 	w, h       float64
 	headerH    float64
@@ -29,14 +31,16 @@ type classRelation struct {
 }
 
 type classParser struct {
-	classes   map[string]*classInfo
-	order     []*classInfo
-	rels      []classRelation
-	namespace string
+	classes    map[string]*classInfo
+	order      []*classInfo
+	rels       []classRelation
+	namespace  string
+	classDefs  map[string]flowStyle
+	nodeStyles map[string]flowStyle
 }
 
 func parseClass(src string) (*Scene, error) {
-	p := &classParser{classes: make(map[string]*classInfo)}
+	p := &classParser{classes: make(map[string]*classInfo), classDefs: make(map[string]flowStyle), nodeStyles: make(map[string]flowStyle)}
 	lines := strings.Split(src, "\n")
 	for i := 0; i < len(lines); i++ {
 		line := strings.TrimSpace(lines[i])
@@ -59,8 +63,22 @@ func parseClass(src string) (*Scene, error) {
 			strings.HasPrefix(lower, "note ") {
 			continue
 		}
+		if strings.HasPrefix(lower, "classdef ") {
+			rest := strings.TrimSpace(line[len("classDef "):])
+			if name, props, ok := strings.Cut(rest, " "); ok {
+				p.classDefs[name] = parseFlowStyle(props)
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "style ") {
+			rest := strings.TrimSpace(line[len("style "):])
+			if name, props, ok := strings.Cut(rest, " "); ok {
+				p.nodeStyles[name] = parseFlowStyle(props)
+			}
+			continue
+		}
 		if strings.HasPrefix(lower, "class ") && strings.HasSuffix(line, "{") {
-			name := strings.TrimSpace(line[6 : len(line)-1])
+			name, class := splitStyleClass(strings.TrimSpace(line[6 : len(line)-1]))
 			ann := ""
 			if idx := strings.Index(name, "<<"); idx >= 0 {
 				if end := strings.Index(name[idx:], ">>"); end >= 0 {
@@ -72,6 +90,9 @@ func parseClass(src string) (*Scene, error) {
 				return nil, diagnose("classDiagram", i+1, "class declaration has no name")
 			}
 			c := p.class(name)
+			if class != "" {
+				c.classes = append(c.classes, class)
+			}
 			c.annotation = ann
 			c.namespace = p.namespace
 			for i+1 < len(lines) {
@@ -95,7 +116,14 @@ func parseClass(src string) (*Scene, error) {
 			continue
 		}
 		if strings.HasPrefix(lower, "class ") {
-			name := strings.TrimSpace(line[6:])
+			rest := strings.TrimSpace(line[6:])
+			fields := strings.Fields(rest)
+			if len(fields) >= 2 && !strings.Contains(fields[1], ":::") && !strings.Contains(fields[1], "[") {
+				c := p.class(fields[0])
+				c.classes = append(c.classes, fields[1:]...)
+				continue
+			}
+			name, class := splitStyleClass(rest)
 			ann := ""
 			if idx := strings.Index(name, "<<"); idx >= 0 {
 				if end := strings.Index(name[idx:], ">>"); end >= 0 {
@@ -104,6 +132,9 @@ func parseClass(src string) (*Scene, error) {
 				}
 			}
 			c := p.class(name)
+			if class != "" {
+				c.classes = append(c.classes, class)
+			}
 			c.annotation = ann
 			c.namespace = p.namespace
 			continue
@@ -127,17 +158,37 @@ func parseClass(src string) (*Scene, error) {
 			}
 			fromName, cardFrom := splitClassSide(left, true)
 			toName, cardTo := splitClassSide(right, false)
+			fromName, fromClass := splitStyleClass(fromName)
+			toName, toClass := splitStyleClass(toName)
 			if fromName == "" || toName == "" {
 				return nil, diagnose("classDiagram", i+1, "relation is missing a class")
 			}
+			from := p.class(fromName)
+			to := p.class(toName)
+			if fromClass != "" {
+				from.classes = append(from.classes, fromClass)
+			}
+			if toClass != "" {
+				to.classes = append(to.classes, toClass)
+			}
 			p.rels = append(p.rels, classRelation{
-				from: p.class(stripStyleClass(fromName)), to: p.class(stripStyleClass(toName)), op: op,
+				from: from, to: to, op: op,
 				label: stripStyleClass(label), cardFrom: cardFrom, cardTo: cardTo,
 			})
 		}
 	}
 	if len(p.order) == 0 {
 		return nil, fmt.Errorf("class diagram has no classes")
+	}
+	for _, c := range p.order {
+		if st, ok := p.nodeStyles[c.name]; ok {
+			c.style = mergeFlowStyle(c.style, st)
+		}
+		for _, cls := range c.classes {
+			if st, ok := p.classDefs[cls]; ok {
+				c.style = mergeFlowStyle(c.style, st)
+			}
+		}
 	}
 	p.measure()
 	scene := p.layout()
@@ -277,8 +328,12 @@ func (p *classParser) layout() *Scene {
 	}
 	for _, c := range p.order {
 		left, top := c.x-c.w/2, c.y-c.h/2
-		s.addRect(Rect{X: left, Y: top, W: c.w, H: c.h, RX: 4, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
-		s.addLine(Line{X1: left, Y1: top + c.headerH, X2: left + c.w, Y2: top + c.headerH, Stroke: ColorBorder, Width: 1})
+		fill, stroke, sw := c.style.fill, c.style.stroke, 1.2
+		if c.style.strokeWidth > 0 {
+			sw = c.style.strokeWidth
+		}
+		s.addRect(Rect{X: left, Y: top, W: c.w, H: c.h, RX: 4, Fill: ColorSurface, FillHex: fill, Stroke: ColorBorder, StrokeHex: stroke, StrokeSize: sw})
+		s.addLine(Line{X1: left, Y1: top + c.headerH, X2: left + c.w, Y2: top + c.headerH, Stroke: ColorBorder, StrokeHex: stroke, Width: 1})
 		if c.annotation != "" {
 			s.addText(Text{X: left + 12, Y: top + 16, Content: "«" + c.annotation + "»", Size: 11, Color: ColorMuted})
 		}
@@ -286,7 +341,7 @@ func (p *classParser) layout() *Scene {
 		if c.annotation != "" {
 			nameY = top + 36
 		}
-		s.addText(Text{X: left + 12, Y: nameY, Content: c.name, Size: 13, Bold: true, Color: ColorText})
+		s.addText(Text{X: left + 12, Y: nameY, Content: c.name, Size: 13, Bold: true, Color: ColorText, ColorHex: c.style.text})
 		for i, member := range c.members {
 			if member == "" {
 				continue

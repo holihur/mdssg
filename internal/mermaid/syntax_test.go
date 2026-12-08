@@ -533,3 +533,136 @@ Campaign A: [0.3, 0.6]
 		t.Fatalf("quadrant axis arrow leaked: %s", labels)
 	}
 }
+
+func TestC4ElementDescriptions(t *testing.T) {
+	scene := mustRender(t, `C4Component
+Container(spa, "Single Page Application", "javascript", "Provides all the functionality.")
+Component(sign, "Sign In Controller", "MVC", "Allows users to sign in.")
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Provides all the functionality.", "Allows users to sign in."} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing C4 description %q in %s", want, labels)
+		}
+	}
+}
+
+func TestVennTextNodes(t *testing.T) {
+	scene := mustRender(t, `venn-beta
+set A["Frontend"]
+  text A1["React"]
+set B["Backend"]
+union A,B["Shared"]
+  text AB1["OpenAPI"]
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Frontend", "Backend", "Shared", "React", "OpenAPI"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing venn text %q in %s", want, labels)
+		}
+	}
+	if len(scene.Nodes) != 5 {
+		t.Fatalf("venn nodes = %d, want 5", len(scene.Nodes))
+	}
+}
+
+func TestPacketSingleBitFields(t *testing.T) {
+	scene := mustRender(t, "packet\n106: \"URG\"\n107: \"ACK\"\n108: \"PSH\"\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"URG", "ACK", "PSH"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing packet bit %q in %s", want, labels)
+		}
+	}
+	if len(scene.Nodes) != 3 {
+		t.Fatalf("packet fields = %d, want 3", len(scene.Nodes))
+	}
+}
+
+func TestStateDescriptionSyntax(t *testing.T) {
+	scene := mustRender(t, "stateDiagram-v2\ns2 : This is a state description\n")
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "This is a state description") {
+		t.Fatalf("state description missing: %s", labels)
+	}
+	if strings.Contains(labels, "s2 :") {
+		t.Fatalf("state id leaked into label: %s", labels)
+	}
+	if len(scene.Nodes) != 1 || scene.Nodes[0].ID != "s2" {
+		t.Fatalf("state node = %+v, want id s2", scene.Nodes)
+	}
+}
+
+func TestTreeViewDescriptionsVisible(t *testing.T) {
+	scene := mustRender(t, "treeView-beta\n├── index.ts ## entry point\n└── .env ## environment variables\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"index.ts", "entry point", ".env", "environment variables"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing treeview description %q in %s", want, labels)
+		}
+	}
+}
+
+func TestVisibleTextCleanup(t *testing.T) {
+	scene := mustRender(t, `flowchart LR
+A["A double quote:#quot;"] --> B["A dec char:#9829;"]
+C["Line one<br/>Line two"] --> D["This **is** _Markdown_"]
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{`A double quote:"`, "A dec char:♥", "Line one", "Line two", "This is _Markdown_"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing cleaned label %q in %s", want, labels)
+		}
+	}
+	for _, bad := range []string{"#quot;", "#9829;", "<br", "**"} {
+		if strings.Contains(labels, bad) {
+			t.Errorf("raw markup %q leaked: %s", bad, labels)
+		}
+	}
+}
+
+func TestGanttAxisFormat(t *testing.T) {
+	scene := mustRender(t, `gantt
+dateFormat X
+axisFormat %s
+section S
+Task :a, 0, 86400
+`)
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "0") || strings.Contains(labels, "01-01") {
+		t.Fatalf("axisFormat %%s not applied: %s", labels)
+	}
+}
+
+func TestClassStateERStylesApplied(t *testing.T) {
+	classScene := mustRender(t, "classDiagram\nclassDef bad fill:#f00,color:#fff\nclass A:::bad\nA --> B\n")
+	found := false
+	for _, r := range classScene.Rects {
+		if r.FillHex == "#f00" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("classDef fill was not applied to class")
+	}
+	stateScene := mustRender(t, "stateDiagram\nclassDef bad fill:#f00,stroke:yellow\n[*] --> A:::bad\n")
+	found = false
+	for _, r := range stateScene.Rects {
+		if r.FillHex == "#f00" && r.StrokeHex == "yellow" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("state classDef style was not applied")
+	}
+	erScene := mustRender(t, "erDiagram\nclassDef bad fill:#0f0\nA:::bad ||--o{ B : has\n")
+	found = false
+	for _, r := range erScene.Rects {
+		if r.FillHex == "#0f0" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("ER classDef style was not applied")
+	}
+}

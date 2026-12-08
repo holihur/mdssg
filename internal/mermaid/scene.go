@@ -137,10 +137,13 @@ func (s *Scene) addEllipse(e Ellipse) {
 }
 func (s *Scene) addPolygon(p Polygon) { s.Polygons = append(s.Polygons, p) }
 func (s *Scene) addLine(l Line)       { s.Lines = append(s.Lines, l) }
-func (s *Scene) addText(t Text)       { s.Texts = append(s.Texts, t) }
-func (s *Scene) addPath(p Path)       { s.Paths = append(s.Paths, p) }
-func (s *Scene) addGroup(g Group)     { s.Groups = append(s.Groups, g) }
-func (s *Scene) addMarker(m Marker)   { s.Markers = append(s.Markers, m) }
+func (s *Scene) addText(t Text) {
+	t.Content = cleanVisibleText(t.Content)
+	s.Texts = append(s.Texts, t)
+}
+func (s *Scene) addPath(p Path)     { s.Paths = append(s.Paths, p) }
+func (s *Scene) addGroup(g Group)   { s.Groups = append(s.Groups, g) }
+func (s *Scene) addMarker(m Marker) { s.Markers = append(s.Markers, m) }
 
 // fit expands the scene bounds so edge labels and arrowheads are not clipped
 // by the SVG viewBox or the PDF drawing area.
@@ -472,6 +475,51 @@ func labelLines(s string) []string {
 		lines[i] = strings.TrimSpace(lines[i])
 	}
 	return lines
+}
+
+func cleanVisibleText(s string) string {
+	s = html.UnescapeString(s)
+	for {
+		i := strings.IndexByte(s, '#')
+		if i < 0 || i+1 >= len(s) {
+			break
+		}
+		j := i + 1
+		for j < len(s) && s[j] != ';' {
+			j++
+		}
+		if j >= len(s) || s[j] != ';' {
+			break
+		}
+		ent := s[i+1 : j]
+		repl := ""
+		switch ent {
+		case "quot":
+			repl = "\""
+		case "amp":
+			repl = "&"
+		case "lt":
+			repl = "<"
+		case "gt":
+			repl = ">"
+		case "nbsp":
+			repl = " "
+		default:
+			if n, err := strconv.Atoi(ent); err == nil {
+				repl = string(rune(n))
+			}
+		}
+		if repl == "" {
+			break
+		}
+		s = s[:i] + repl + s[j+1:]
+	}
+	s = strings.ReplaceAll(s, "**", "")
+	s = strings.ReplaceAll(s, "`", "")
+	for _, br := range []string{"<br/>", "<br />", "<br>"} {
+		s = strings.ReplaceAll(s, br, " ")
+	}
+	return strings.TrimSpace(s)
 }
 
 func unquote(s string) string {

@@ -218,3 +218,25 @@ func TestRenderAllDiagramTypesVector(t *testing.T) {
 		t.Errorf("PDF too small: %d bytes", len(data))
 	}
 }
+
+func TestPDFNestedBookmarks(t *testing.T) {
+	font := findTestFont(t, false)
+	exporter, err := NewExporter(font, Options{Site: "Bookmarks"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := markdown.Parse("# Chapter\n\n## Section\n\n### Detail\n\n## Another\n\n# Appendix\n")
+	data, err := exporter.Render(doc, "Bookmarks", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/Outlines", "/PageMode /UseOutlines", "/Title " + pdfString("Chapter"), "/Title " + pdfString("Section"), "/Title " + pdfString("Detail"), "/Title " + pdfString("Another"), "/Title " + pdfString("Appendix")} {
+		if !bytes.Contains(data, []byte(want)) {
+			t.Errorf("PDF bookmarks missing %q", want)
+		}
+	}
+	if !regexp.MustCompile(`/First \d+ 0 R /Last \d+ 0 R /Count [3-9]`).Match(data) {
+		t.Error("PDF outline is not nested/counted")
+	}
+	validateXref(t, data)
+}

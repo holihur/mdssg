@@ -31,9 +31,11 @@ func parseState(src string) (*Scene, error) {
 			direction = strings.TrimSpace(line[len("direction "):])
 			continue
 		}
-		if strings.HasPrefix(lower, "note ") || strings.HasPrefix(lower, "classdef ") ||
-			strings.HasPrefix(lower, "class ") || strings.HasPrefix(lower, "style ") ||
-			strings.HasPrefix(lower, "hide ") || strings.HasPrefix(lower, "scale ") {
+		if strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "class ") || strings.HasPrefix(lower, "style ") {
+			handleStyleLine(p, line)
+			continue
+		}
+		if strings.HasPrefix(lower, "note ") || strings.HasPrefix(lower, "hide ") || strings.HasPrefix(lower, "scale ") {
 			continue
 		}
 		if line == "}" {
@@ -81,8 +83,8 @@ func parseState(src string) (*Scene, error) {
 			continue
 		}
 		if idx := strings.Index(line, "-->"); idx >= 0 {
-			left := stripStyleClass(strings.TrimSpace(line[:idx]))
-			right := stripStyleClass(strings.TrimSpace(line[idx+3:]))
+			left, leftClass := splitStyleClass(strings.TrimSpace(line[:idx]))
+			right, rightClass := splitStyleClass(strings.TrimSpace(line[idx+3:]))
 			if left == "" || right == "" {
 				return nil, diagnose("stateDiagram", lineNo+1, "transition is missing a source or target")
 			}
@@ -120,7 +122,21 @@ func parseState(src string) (*Scene, error) {
 					to.parent = stack[len(stack)-1].id
 				}
 			}
+			if leftClass != "" {
+				from.classes = append(from.classes, leftClass)
+			}
+			if rightClass != "" {
+				to.classes = append(to.classes, rightClass)
+			}
 			p.edges = append(p.edges, &flowEdge{from: from, to: to, label: label, arrow: true})
+			continue
+		}
+		if idx := strings.Index(line, ":"); idx > 0 && !strings.Contains(line[:idx], "-->") {
+			name := stripStyleClass(unquote(strings.TrimSpace(line[:idx])))
+			desc := unquote(strings.TrimSpace(line[idx+1:]))
+			n := p.node(name)
+			n.shape = shapeState
+			n.label = desc
 			continue
 		}
 		if !strings.HasPrefix(lower, "state ") {
@@ -133,6 +149,7 @@ func parseState(src string) (*Scene, error) {
 	if len(p.order) == 0 {
 		return nil, fmt.Errorf("empty state diagram")
 	}
+	p.resolveStyles()
 	p.measure()
 	for _, n := range p.order {
 		if n.shape == shapeState {

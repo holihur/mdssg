@@ -174,6 +174,8 @@ type outlineEntry struct {
 	title string
 	page  int
 	y     float64
+	level int
+	kids  []*outlineEntry
 }
 
 type layout struct {
@@ -349,7 +351,7 @@ func (l *layout) heading(n *markdown.Node, x, width float64) {
 		baseline := l.top - size*0.82
 		l.emitText(l.ops(), x, baseline, line, size, true, colorText)
 		if first {
-			l.outline = append(l.outline, outlineEntry{title: text, page: len(l.pages) - 1, y: baseline})
+			l.outline = append(l.outline, outlineEntry{title: text, page: len(l.pages) - 1, y: baseline, level: n.Level})
 			first = false
 		}
 		l.top -= size * 1.5
@@ -729,23 +731,62 @@ func (l *layout) addOutline(w *pdfWriter, pages []int) int {
 	for i := range ids {
 		ids[i] = w.reserve()
 	}
-	for i, entry := range l.outline {
-		pageRef := 0
-		if entry.page >= 0 && entry.page < len(pages) {
-			pageRef = pages[entry.page]
-		}
-		dict := fmt.Sprintf("<< /Title %s /Parent %d 0 R /Dest [%d 0 R /XYZ 0 %.2f null]",
-			pdfString(entry.title), root, pageRef, entry.y)
-		if i > 0 {
-			dict += fmt.Sprintf(" /Prev %d 0 R", ids[i-1])
-		}
-		if i+1 < len(ids) {
-			dict += fmt.Sprintf(" /Next %d 0 R", ids[i+1])
-		}
-		w.set(ids[i], dict+" >>")
+	byEntry := make(map[*outlineEntry]int, len(l.outline))
+	for i := range l.outline {
+		byEntry[&l.outline[i]] = ids[i]
 	}
+	var roots []*outlineEntry
+	var stack []*outlineEntry
+	for i := range l.outline {
+		e := &l.outline[i]
+		for len(stack) > 0 && stack[len(stack)-1].level >= e.level {
+			stack = stack[:len(stack)-1]
+		}
+		if len(stack) == 0 {
+			roots = append(roots, e)
+		} else {
+			p := stack[len(stack)-1]
+			p.kids = append(p.kids, e)
+		}
+		stack = append(stack, e)
+	}
+	var writeLevel func(nodes []*outlineEntry, parent int) (first, last, count int)
+	writeLevel = func(nodes []*outlineEntry, parent int) (first, last, count int) {
+		if len(nodes) == 0 {
+			return 0, 0, 0
+		}
+		for i, e := range nodes {
+			id := byEntry[e]
+			pageRef := 0
+			if e.page >= 0 && e.page < len(pages) {
+				pageRef = pages[e.page]
+			}
+			dict := fmt.Sprintf("<< /Title %s /Parent %d 0 R /Dest [%d 0 R /XYZ 0 %.2f null]",
+				pdfString(e.title), parent, pageRef, e.y)
+			if i > 0 {
+				dict += fmt.Sprintf(" /Prev %d 0 R", byEntry[nodes[i-1]])
+			}
+			if i+1 < len(nodes) {
+				dict += fmt.Sprintf(" /Next %d 0 R", byEntry[nodes[i+1]])
+			}
+			childCount := 0
+			if len(e.kids) > 0 {
+				cf, cl, cc := writeLevel(e.kids, id)
+				dict += fmt.Sprintf(" /First %d 0 R /Last %d 0 R /Count %d", cf, cl, cc)
+				childCount = cc
+			}
+			w.set(id, dict+" >>")
+			if i == 0 {
+				first = id
+			}
+			last = id
+			count += 1 + childCount
+		}
+		return first, last, count
+	}
+	first, last, count := writeLevel(roots, root)
 	w.set(root, fmt.Sprintf("<< /Type /Outlines /First %d 0 R /Last %d 0 R /Count %d >>",
-		ids[0], ids[len(ids)-1], len(ids)))
+		first, last, count))
 	return root
 }
 

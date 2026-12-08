@@ -22,7 +22,7 @@ Mdssg 的所有重要变更都记录在这里。
 - Mermaid 诊断：非法 transition/edge/relation/class 返回带类型/行号/原因的 `DiagnosticError`，不再触发空节点递归
 - 响应式布局：流式字号、代码/表格/图表横向滚动、触控友好的主题切换
 - `/changelog/` 栏目：读取本文件生成页面并加入导航与 sitemap
-- PDF 下载：纯 Go PDF 写入器、TrueType/TTC 字体解析与子集嵌入，文章页提供下载按钮
+- PDF 下载：纯 Go PDF 写入器、TrueType/TTC 字体解析与子集嵌入，文章页提供下载按钮；PDF 书签按标题层级嵌套
 - 原始 Markdown 输出：文章和 Changelog 同时生成 `.md` 原文与 `/llms.txt` 索引，面向 agent / LLM
 - 页头/页脚 Markdown：根目录 `header.md` / `footer.md` 渲染后插入全站页面
 - RSS 2.0、`sitemap.xml`、`robots.txt`

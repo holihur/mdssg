@@ -39,13 +39,21 @@ func parsePacket(src string) (*Scene, error) {
 			b = a + n - 1
 		} else {
 			parts := strings.Split(span, "-")
-			if len(parts) != 2 {
-				continue
-			}
-			var err1, err2 error
-			a, err1 = strconv.Atoi(strings.TrimSpace(parts[0]))
-			b, err2 = strconv.Atoi(strings.TrimSpace(parts[1]))
-			if err1 != nil || err2 != nil || b < a {
+			if len(parts) == 1 {
+				var err error
+				a, err = strconv.Atoi(strings.TrimSpace(parts[0]))
+				if err != nil {
+					continue
+				}
+				b = a
+			} else if len(parts) == 2 {
+				var err1, err2 error
+				a, err1 = strconv.Atoi(strings.TrimSpace(parts[0]))
+				b, err2 = strconv.Atoi(strings.TrimSpace(parts[1]))
+				if err1 != nil || err2 != nil || b < a {
+					continue
+				}
+			} else {
 				continue
 			}
 		}
