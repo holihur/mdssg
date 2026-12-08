@@ -110,9 +110,10 @@ and labels), and **24/40 within 5%** geometry. Documented deviations:
   approximated (icons static/vendored; HTML degrades to text in PDF; ELK uses
   Dagre)
 
-These are recorded as known deviations and are not completion blockers;
-topology/structure parity and the 1665/1665 parse/render gate remain hard
-requirements.
+A reproducible fixture-based report lives in
+[`MERMAID_PARITY.md`](MERMAID_PARITY.md). These are recorded as known
+deviations and are not completion blockers; topology/structure parity and the
+1665/1665 parse/render gate remain hard requirements.
 
 ## Acceptance criteria
 

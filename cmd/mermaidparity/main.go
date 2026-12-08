@@ -35,10 +35,11 @@ func main() {
 	srcPath := flag.String("src", "", "Mermaid source file")
 	refPath := flag.String("ref", "", "official SVG reference")
 	tolerance := flag.Float64("tol", 0.05, "maximum normalized node-center error")
-	failOnError := flag.Bool("fail", false, "exit non-zero on missing nodes or geometry over tolerance")
+	failOnError := flag.Bool("fail", false, "exit non-zero on topology or geometry failures")
+	topologyOnly := flag.Bool("topology", false, "exit non-zero only on topology mismatches")
 	flag.Parse()
 	if *srcPath == "" || *refPath == "" {
-		fmt.Fprintln(os.Stderr, "usage: mermaidparity -src file.mmd -ref file.svg [-tol 0.05] [-fail]")
+		fmt.Fprintln(os.Stderr, "usage: mermaidparity -src file.mmd -ref file.svg [-tol 0.05] [-fail|-topology]")
 		os.Exit(2)
 	}
 	src, err := os.ReadFile(*srcPath)
@@ -151,7 +152,16 @@ func main() {
 	fmt.Printf("nodes %d/%d matched (missing %d, extra %d); edges ref=%d ours=%d; labels ref=%d ours=%d; connectivity %d/%d; max=%.3f%% (%s) mean=%.3f%%; tolerance=%.1f%%\n",
 		count, len(refs), missing, extra, len(refEdgeIDs), len(scene.Edges), refLabels, ourLabels,
 		connMatch, connRef, 100*maxErr, worst, 100*sum/float64(count), 100**tolerance)
-	if *failOnError && (missing > 0 || extra > 0 || maxErr > *tolerance || len(refEdgeIDs) != len(scene.Edges) || refLabels != ourLabels || connRef > 0 && connMatch != connRef) {
+	topoOK := missing == 0 && extra == 0 && len(refEdgeIDs) == len(scene.Edges) && refLabels == ourLabels && (connRef == 0 || connMatch == connRef)
+	if topoOK {
+		fmt.Println("topology ok")
+	} else {
+		fmt.Println("topology mismatch")
+	}
+	if *topologyOnly && !topoOK {
+		os.Exit(1)
+	}
+	if *failOnError && (!topoOK || maxErr > *tolerance) {
 		os.Exit(1)
 	}
 }
