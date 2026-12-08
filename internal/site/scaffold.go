@@ -22,7 +22,8 @@ const defaultSiteJSON = `{
   "pdf": true,
   "markdown": true,
   "headerFile": "header.md",
-  "footerFile": "footer.md"
+  "footerFile": "footer.md",
+  "sideFile": "side.md"
 }
 `
 

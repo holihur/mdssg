@@ -12,6 +12,7 @@ Mdssg 的所有重要变更都记录在这里。
 - 静态站点生成：首页分页、`/posts/` 目录、文章页、标签页、归档页、404；content 支持任意层级子目录并保留嵌套 URL
 - front matter：标题、日期、标签、草稿、摘要、slug、作者、自定义模板
 - 页内 TOC：自动生成嵌套目录，宽屏侧栏、移动端折叠
+- 站点目录树：按 `content/` 目录层级生成左侧导航（`side.md` 可覆盖），宽屏三栏、窄屏折叠
 - 明暗主题：Auto / Light / Dark，跟随系统并记忆选择
 - 零依赖语法高亮：Go、JavaScript/TypeScript、Python、Bash、JSON、YAML/TOML、HTML/CSS、SQL、Rust、C/C++、Java、Diff；HTML 与 PDF 共用 token 颜色
 - 代码复制：代码块右上角提供 Copy 按钮，复制纯文本并兼容旧浏览器

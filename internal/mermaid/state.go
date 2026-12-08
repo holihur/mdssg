@@ -38,6 +38,9 @@ func parseState(src string) (*Scene, error) {
 		if strings.HasPrefix(lower, "note ") || strings.HasPrefix(lower, "hide ") || strings.HasPrefix(lower, "scale ") {
 			continue
 		}
+		if line == "--" || line == "---" {
+			continue
+		}
 		if line == "}" {
 			if len(stack) > 0 {
 				stack = stack[:len(stack)-1]

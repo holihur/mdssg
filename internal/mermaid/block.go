@@ -85,14 +85,25 @@ func parseBlock(src string) (*Scene, error) {
 			continue
 		}
 		if idx := strings.Index(line, "-->"); idx >= 0 {
-			left := blockRefID(strings.TrimSpace(line[:idx]))
+			leftPart := strings.TrimSpace(line[:idx])
+			label := ""
+			if dash := strings.Index(leftPart, "--"); dash > 0 {
+				if open := strings.IndexByte(leftPart[dash:], '"'); open >= 0 {
+					open += dash
+					if close := strings.IndexByte(leftPart[open+1:], '"'); close >= 0 {
+						label = leftPart[open+1 : open+1+close]
+						leftPart = strings.TrimSpace(leftPart[:dash])
+					}
+				}
+			}
+			left := blockRefID(leftPart)
 			right := blockRefID(strings.TrimSpace(line[idx+3:]))
 			if left == "" || right == "" {
 				return nil, diagnose("block", i+1, "edge is missing a source or target")
 			}
 			from, to := p.node(left), p.node(right)
 			from.shape, to.shape = shapeRect, shapeRect
-			p.edges = append(p.edges, &flowEdge{from: from, to: to, arrow: true})
+			p.edges = append(p.edges, &flowEdge{from: from, to: to, label: label, arrow: true})
 			continue
 		}
 

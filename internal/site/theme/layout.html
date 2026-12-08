@@ -2,7 +2,7 @@
 <html lang="{{.Site.Language}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{if .Title}}{{.Title}} · {{end}}{{.Site.Title}}</title>
 <meta name="description" content="{{if .Description}}{{.Description}}{{else}}{{.Site.Description}}{{end}}">
 {{if .Site.Author}}<meta name="author" content="{{.Site.Author}}">{{end}}
@@ -10,6 +10,8 @@
 <link rel="alternate" type="application/rss+xml" title="{{.Site.Title}}" href="{{if .Site.BaseURL}}{{.Site.BaseURL}}{{end}}/feed.xml">
 {{with .Post}}{{if .MarkdownURL}}<link rel="alternate" type="text/markdown" href="{{.MarkdownURL}}">{{end}}{{end}}
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101014" media="(prefers-color-scheme: dark)">
 <script>(function(){var d=document.documentElement;d.classList.add("js");try{var t=localStorage.getItem("mdssg-theme");if(t==="light"||t==="dark")d.dataset.theme=t}catch(e){}})();</script>
 <link rel="stylesheet" href="/static/style.css{{if .Site.AssetVersion}}?v={{.Site.AssetVersion}}{{end}}">
 </head>
@@ -142,7 +144,20 @@
       buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
       buttons[i].classList.toggle("active", on);
     }
+    syncThemeColor();
     document.dispatchEvent(new CustomEvent("mdssg:theme", { detail: v }));
+  }
+
+  function syncThemeColor() {
+    var bg = getComputedStyle(document.body).backgroundColor;
+    if (!bg || bg === "rgba(0, 0, 0, 0)") return;
+    var meta = document.querySelector('meta[name="theme-color"]:not([media])');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.setAttribute("name", "theme-color");
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute("content", bg);
   }
 
   for (var i = 0; i < buttons.length; i++) {
@@ -151,6 +166,17 @@
     });
   }
   apply(stored());
+  if (window.matchMedia) {
+    var scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    var onScheme = function () {
+      if (stored() === "auto") syncThemeColor();
+    };
+    if (scheme.addEventListener) {
+      scheme.addEventListener("change", onScheme);
+    } else if (scheme.addListener) {
+      scheme.addListener(onScheme);
+    }
+  }
 })();
 </script>
 <script>

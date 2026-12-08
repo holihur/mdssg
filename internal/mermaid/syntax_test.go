@@ -609,7 +609,7 @@ A["A double quote:#quot;"] --> B["A dec char:#9829;"]
 C["Line one<br/>Line two"] --> D["This **is** _Markdown_"]
 `)
 	labels := sceneLabels(scene)
-	for _, want := range []string{`A double quote:"`, "A dec char:♥", "Line one", "Line two", "This is _Markdown_"} {
+	for _, want := range []string{`A double quote:"`, "A dec char:♥", "Line one", "Line two", "This is Markdown"} {
 		if !strings.Contains(labels, want) {
 			t.Errorf("missing cleaned label %q in %s", want, labels)
 		}
@@ -779,5 +779,96 @@ func TestInvalidSyntaxDiagnostics(t *testing.T) {
 		if de.Type != tc.typ || de.Line != tc.line {
 			t.Errorf("%q: diagnostic type/line = %q/%d, want %q/%d", tc.src, de.Type, de.Line, tc.typ, tc.line)
 		}
+	}
+}
+
+func TestStateConcurrencySeparator(t *testing.T) {
+	scene := mustRender(t, `stateDiagram-v2
+state Active {
+  [*] --> NumLockOff
+  --
+  [*] --> CapsLockOff
+}
+`)
+	for _, n := range scene.Nodes {
+		if n.Label == "--" || n.ID == "--" {
+			t.Fatalf("concurrency separator became a node: %+v", scene.Nodes)
+		}
+	}
+}
+
+func TestClassBacktickNames(t *testing.T) {
+	scene := mustRender(t, "classDiagram\nclass `Animal Class!`\nclass `Car Class`\n`Animal Class!` --> `Car Class`\n")
+	if len(scene.Nodes) != 2 {
+		t.Fatalf("backtick classes = %d, want 2: %+v", len(scene.Nodes), scene.Nodes)
+	}
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "`") || strings.Contains(labels, "Animal|") {
+		t.Fatalf("backtick class leaked: %s", labels)
+	}
+}
+
+func TestFlowchartLongEdgeLabel(t *testing.T) {
+	scene := mustRender(t, "flowchart TD\nA[Start] --> B{Is it?}\nB -- No ----> E[End]\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "No --") {
+		t.Fatalf("long edge label retained arrow suffix: %s", labels)
+	}
+	if !strings.Contains(labels, "No") {
+		t.Fatalf("long edge label missing: %s", labels)
+	}
+}
+
+func TestBlockLabeledEdge(t *testing.T) {
+	scene := mustRender(t, "block\nA-- \"X\" -->B\n")
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "X") {
+		t.Fatalf("block edge label missing: %s", labels)
+	}
+	if len(scene.Nodes) != 2 {
+		t.Fatalf("block labeled edge nodes = %d, want 2: %+v", len(scene.Nodes), scene.Nodes)
+	}
+	if len(scene.Edges) != 1 || scene.Edges[0].Label != "X" {
+		t.Fatalf("block labeled edge = %+v, want label X", scene.Edges)
+	}
+}
+
+func TestEdgeLabelBreakTag(t *testing.T) {
+	scene := mustRender(t, "flowchart LR\nA -- \"Two line<br/>edge comment\" --> B\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "<br") {
+		t.Fatalf("edge break tag leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "Two line edge comment") {
+		t.Fatalf("edge label missing: %s", labels)
+	}
+}
+
+func TestERBareEntityStyle(t *testing.T) {
+	scene := mustRender(t, "erDiagram\nclassDef someclass fill:#f96\nHOUSE:::someclass\n")
+	found := false
+	for _, r := range scene.Rects {
+		if r.FillHex == "#f96" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("bare ER entity classDef style not applied")
+	}
+}
+
+func TestTimelineEventsAreIndependent(t *testing.T) {
+	scene := mustRender(t, "timeline\n2024 : Release : Hotfix\n: Follow-up\n")
+	if len(scene.Nodes) != 3 {
+		t.Fatalf("timeline events = %d, want 3: %+v", len(scene.Nodes), scene.Nodes)
+	}
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Release", "Hotfix", "Follow-up"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing timeline event %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, " · ") {
+		t.Fatalf("timeline events were merged: %s", labels)
 	}
 }

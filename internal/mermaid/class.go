@@ -117,6 +117,10 @@ func parseClass(src string) (*Scene, error) {
 		}
 		if strings.HasPrefix(lower, "class ") {
 			rest := strings.TrimSpace(line[6:])
+			if strings.HasPrefix(rest, "`") {
+				p.class(strings.Trim(rest, "`"))
+				continue
+			}
 			fields := strings.Fields(rest)
 			if len(fields) >= 2 && !strings.Contains(fields[1], ":::") && !strings.Contains(fields[1], "[") {
 				c := p.class(fields[0])
@@ -158,6 +162,8 @@ func parseClass(src string) (*Scene, error) {
 			}
 			fromName, cardFrom := splitClassSide(left, true)
 			toName, cardTo := splitClassSide(right, false)
+			fromName = strings.Trim(fromName, "`")
+			toName = strings.Trim(toName, "`")
 			fromName, fromClass := splitStyleClass(fromName)
 			toName, toClass := splitStyleClass(toName)
 			if fromName == "" || toName == "" {
@@ -197,7 +203,7 @@ func parseClass(src string) (*Scene, error) {
 }
 
 func (p *classParser) class(name string) *classInfo {
-	name = stripStyleClass(unquote(strings.TrimSpace(name)))
+	name = stripStyleClass(strings.Trim(unquote(strings.TrimSpace(name)), "`"))
 	if c, ok := p.classes[name]; ok {
 		return c
 	}

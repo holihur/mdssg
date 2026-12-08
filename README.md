@@ -7,7 +7,8 @@
 - **AST 解析**：block 容器递归解析，inline 使用 delimiter stack；不使用正则拼接 Markdown
 - **Markdown**：ATX/Setext 标题、段落、引用、分割线、有序/无序/嵌套列表、任务列表、围栏/缩进代码块、GFM 表格、删除线、代码块高亮类名、链接/图片/引用式链接/自动链接、内联 HTML、转义、硬换行
 - **Front matter**：标题、日期、标签、草稿、摘要、slug、作者、自定义模板、任意扩展字段
-- **页内 TOC**：根据文章 h2/h3 自动生成嵌套目录，宽屏时吸附在左侧，标题自带锚点
+- **站点目录树**：文章页左侧按 `content/` 的真实目录层级生成导航树，当前文章与所属分组高亮；`side.md` 可选覆盖顺序与标题
+- **页内 TOC**：根据文章 h2/h3 自动生成嵌套目录，宽屏时吸附在右侧，标题自带锚点
 - **明暗主题**：默认跟随系统，也可在页脚切换 Auto / Light / Dark，选择保存在 localStorage
 - **语法高亮**：内置零依赖高亮器，支持 Go、JavaScript/TypeScript、Python、Bash、JSON、YAML/TOML、HTML/XML、CSS、SQL、Rust、C/C++、Java、Diff 等；HTML 与 PDF 共用 token 颜色
 - **代码复制**：每个代码块右上角提供 Copy 按钮，复制纯文本并兼容旧浏览器
@@ -17,7 +18,7 @@
 - **Changelog 栏目**：读取 `CHANGELOG.md` 生成 `/changelog/` 页面，自动加入导航与 sitemap
 - **PDF 下载**：纯 Go 生成文章/Changelog 的 PDF，内嵌字体子集，阅读页提供 Download PDF 按钮
 - **原始 Markdown 输出**：每篇文章和 Changelog 同时输出 `.md` 原文与 `/llms.txt` 索引，面向 agent / LLM
-- **响应式**：流式字号与间距、移动端折叠 TOC、代码/表格/图表横向滚动、触控友好的主题切换
+- **响应式**：流式字号与间距、移动端折叠目录树/TOC、代码/表格/图表横向滚动、触控友好的主题切换
 - **开发体验**：`serve` 监听内容/主题/静态资源变化自动重建，并注入浏览器自动刷新脚本
 - **增量构建**：`build -incremental` 跳过未变化的页面、PDF 与静态资源，并清理过期输出；`serve` 默认增量重建
 - **并行渲染**：页面模板由有界 worker pool 并行渲染（`build -jobs N`，默认 `GOMAXPROCS` 且最多 8），输出与串行构建一致
@@ -114,7 +115,8 @@ built 4 post(s), 8 page(s), 1 PDF(s), 1 Markdown file(s), 11 cached in 83ms -> p
   "pdf": true,
   "markdown": true,
   "headerFile": "header.md",
-  "footerFile": "footer.md"
+  "footerFile": "footer.md",
+  "sideFile": "side.md"
 }
 ```
 
@@ -132,6 +134,7 @@ built 4 post(s), 8 page(s), 1 PDF(s), 1 Markdown file(s), 11 cached in 83ms -> p
 | `changelogFile` | `CHANGELOG.md` | Changelog 源文件；设为 `-` 关闭该栏目 |
 | `headerFile` | `header.md` | 全站页头 Markdown；设为 `-` 关闭 |
 | `footerFile` | `footer.md` | 全站页脚 Markdown；设为 `-` 关闭 |
+| `sideFile` | `side.md` | 文章页目录树的自定义 Markdown；设为 `-` 时始终使用自动树 |
 | `pdf` | `true` | 是否为文章和 Changelog 生成 PDF |
 | `markdown` | `true` | 是否输出文章和 Changelog 的原始 Markdown 及 `/llms.txt` |
 | `pdfFont` | 自动探测 | TTF/TTC 字体路径，建议使用包含中文的字体 |
@@ -255,9 +258,22 @@ public/
 
 `static/` 项目目录中的文件会复制到输出根目录（可用于 favicon、图片、`CNAME` 等）。
 
-## 页内目录与明暗主题
+## 站点目录树与页内目录
 
-- 文章正文的 `h2` / `h3` 会自动生成嵌套目录；宽屏（≥1100px）时目录吸附在文章左侧，窄屏下显示为页面顶部的目录卡片
+- 文章页左侧会自动生成站点目录树：按 `content/` 的真实目录层级分组，`content/guides/index.md` 的标题会作为该分组的名称；当前文章高亮，所属父级分组以路径色显示
+- 目录树只包含已发布文章，草稿不会出现
+- 宽屏（≥1280px）左侧目录树与右侧页内目录同时吸附；1100–1280px 目录树折叠到正文上方，页内目录仍吸附在右侧；窄屏下两者都是正文上方的折叠卡片
+- 在站点根目录放置 `side.md` 可以覆盖自动树，用嵌套列表控制顺序、标题和外部链接；文件不存在或列表为空时回退到自动树：
+
+```markdown
+- [快速开始](/posts/guides/start/)
+- 参考
+  - [API](/posts/reference/api/)
+  - [GitHub](https://github.com/example/repo)
+```
+
+- 侧栏中与当前页面匹配的链接会加上 `aria-current="page"`，父级分组标记为 trail
+- 文章正文的 `h2` / `h3` 会自动生成嵌套页内目录；宽屏（≥1100px）时目录吸附在文章右侧，窄屏下显示为页面顶部的目录卡片
 - 所有标题都会带上唯一 `id` 和悬停显示的 `#` 锚点，支持页内跳转和外部深链
 - 单篇文章可在 front matter 中用 `toc: false` 关闭目录
 - 页脚的 **Auto / Light / Dark** 切换会写入 `localStorage`；Auto 模式通过 `prefers-color-scheme` 自动跟随系统，并在系统主题变化时即时响应

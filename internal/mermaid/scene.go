@@ -515,11 +515,32 @@ func cleanVisibleText(s string) string {
 		s = s[:i] + repl + s[j+1:]
 	}
 	s = strings.ReplaceAll(s, "**", "")
+	s = stripPair(s, '*')
+	s = stripPair(s, '_')
 	s = strings.ReplaceAll(s, "`", "")
 	for _, br := range []string{"<br/>", "<br />", "<br>"} {
 		s = strings.ReplaceAll(s, br, " ")
 	}
 	return strings.TrimSpace(s)
+}
+
+func stripPair(s string, marker byte) string {
+	for {
+		i := strings.IndexByte(s, marker)
+		if i < 0 {
+			break
+		}
+		j := strings.IndexByte(s[i+1:], marker)
+		if j < 0 {
+			break
+		}
+		j += i + 1
+		if j == i+1 {
+			break
+		}
+		s = s[:i] + s[i+1:j] + s[j+1:]
+	}
+	return s
 }
 
 func unquote(s string) string {

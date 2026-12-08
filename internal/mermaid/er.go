@@ -85,10 +85,13 @@ func parseER(src string) (*Scene, error) {
 		}
 		if idx < 0 {
 			if !strings.ContainsAny(line, "{}") {
-				name := stripStyleClass(unquote(line))
+				name, class := splitStyleClass(unquote(line))
 				n := p.node(name)
 				n.shape = shapeEntity
 				n.label = name
+				if class != "" {
+					n.classes = append(n.classes, class)
+				}
 			}
 			continue
 		}

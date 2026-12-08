@@ -93,7 +93,7 @@ func cleanTreeLabel(s string) string {
 	s = strings.ReplaceAll(s, "<br/>", "\n")
 	s = strings.ReplaceAll(s, "<br>", "\n")
 	s = strings.ReplaceAll(s, "`", "")
-	return strings.TrimSpace(s)
+	return cleanVisibleText(strings.TrimSpace(s))
 }
 
 func parseTree(src string) (*Scene, error) {

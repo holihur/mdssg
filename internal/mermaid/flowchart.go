@@ -645,9 +645,15 @@ func (p *flowParser) parseEdge(s string, pos int) (flowEdge, int, bool) {
 		}
 	case strings.HasPrefix(rest, "--"):
 		tail := rest[2:]
-		if idx := strings.Index(tail, "-->"); idx >= 0 {
-			edge.label = unquote(strings.TrimSpace(tail[:idx]))
-			pos += 2 + idx + 3
+		best, bestLen := -1, 0
+		for _, arrow := range []string{"---->", "--->", "-->"} {
+			if idx := strings.Index(tail, arrow); idx >= 0 && (best < 0 || idx < best) {
+				best, bestLen = idx, len(arrow)
+			}
+		}
+		if best >= 0 {
+			edge.label = unquote(strings.TrimSpace(tail[:best]))
+			pos += 2 + best + bestLen
 		} else {
 			return edge, pos, false
 		}

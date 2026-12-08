@@ -1,6 +1,9 @@
 package mermaid
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 type timelineSection struct {
 	name   string
@@ -16,6 +19,7 @@ func parseTimeline(src string) (*Scene, error) {
 	title := ""
 	var sections []timelineSection
 	cur := -1
+	lastText := ""
 	for _, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "%%") {
@@ -36,8 +40,14 @@ func parseTimeline(src string) (*Scene, error) {
 				cur = 0
 			}
 			text, desc := line, ""
+			if strings.HasPrefix(line, ":") {
+				text = lastText
+				line = ":" + line
+			}
 			if idx := strings.IndexByte(line, ':'); idx >= 0 {
-				text = strings.TrimSpace(line[:idx])
+				if strings.TrimSpace(line[:idx]) != "" {
+					text = strings.TrimSpace(line[:idx])
+				}
 				parts := strings.Split(line[idx+1:], ":")
 				var events []string
 				for _, p := range parts {
@@ -45,9 +55,16 @@ func parseTimeline(src string) (*Scene, error) {
 						events = append(events, p)
 					}
 				}
-				desc = strings.Join(events, " · ")
+				if len(events) > 0 {
+					for _, event := range events {
+						sections[cur].events = append(sections[cur].events, timelineEvent{text: text, desc: event})
+					}
+					lastText = text
+					continue
+				}
 			}
 			sections[cur].events = append(sections[cur].events, timelineEvent{text: text, desc: desc})
+			lastText = text
 		}
 	}
 	if len(sections) == 0 {
@@ -85,6 +102,7 @@ func parseTimeline(src string) (*Scene, error) {
 			if ev.desc != "" {
 				scene.addText(Text{X: left + boxPad, Y: y + 38, Content: ev.desc, Size: 11, Color: ColorMuted})
 			}
+			scene.Nodes = append(scene.Nodes, SceneNode{ID: "timeline-" + strconv.Itoa(len(scene.Nodes)), Label: ev.text, X: left + w/2, Y: y + h/2})
 			cy := y + h/2
 			scene.addEllipse(Ellipse{CX: lineX, CY: cy, RX: 5, RY: 5, Fill: ColorAccent, Stroke: ColorAccent, StrokeSize: 1})
 			y += h + rowGap
