@@ -11,7 +11,7 @@
 - **明暗主题**：默认跟随系统，也可在页脚切换 Auto / Light / Dark，选择保存在 localStorage
 - **语法高亮**：内置零依赖高亮器，支持 Go、JavaScript/TypeScript、Python、Bash、JSON、YAML/TOML、HTML/XML、CSS、SQL、Rust、C/C++、Java、Diff 等；HTML 与 PDF 共用 token 颜色
 - **代码复制**：每个代码块右上角提供 Copy 按钮，复制纯文本并兼容旧浏览器
-- **Mermaid 图表**：构建时用 Go 将 flowchart / sequence / class 图渲染为内联 SVG 与 PDF 矢量图，无 JS、无 CDN
+- **Mermaid 图表**：构建时用 Go 将 30+ 种 Mermaid 图表（flowchart、sequence、class、state、ER、gantt、mindmap、C4 等）渲染为内联 SVG 与 PDF 矢量图，无 JS、无 CDN
 - **站点功能**：首页分页、`/posts/` 全站文章目录、文章页、标签云与标签页、按年归档、404、RSS 2.0、sitemap.xml、robots.txt
 - **页头/页脚 Markdown**：根目录 `header.md` / `footer.md` 渲染后插入全站页面顶部与底部
 - **Changelog 栏目**：读取 `CHANGELOG.md` 生成 `/changelog/` 页面，自动加入导航与 sitemap
@@ -304,6 +304,62 @@ graph TD
   B --> C[HTML]
 ```
 ````
+
+更多类型示例：
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant S as Server
+  U->>S: GET /posts/
+  S-->>U: HTML + inline SVG
+```
+
+```mermaid
+classDiagram
+  class Post {
+    +string Title
+    +Render() HTML
+  }
+  class Site {
+    +Build() error
+  }
+  Site "1" --> "*" Post: contains
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Published: publish
+  Published --> Archived
+  Archived --> [*]
+```
+
+```mermaid
+erDiagram
+  AUTHOR ||--o{ POST : writes
+  POST ||--o{ TAG : has
+```
+
+```mermaid
+mindmap
+  root((mdssg))
+    Markdown
+      AST
+      HTML
+    Mermaid
+      SVG
+      PDF
+```
+
+```mermaid
+gantt
+  title Static site build
+  dateFormat YYYY-MM-DD
+  section Render
+  Markdown : 2026-01-01, 2d
+  Mermaid  : 2026-01-02, 3d
+```
 
 已覆盖冻结版本文档语料中的全部图表类型（**1665 / 1665**）：
 

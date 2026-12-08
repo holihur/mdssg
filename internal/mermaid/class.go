@@ -156,7 +156,7 @@ func (p *classParser) class(name string) *classInfo {
 	return c
 }
 
-var relationOps = []string{"..|>", "<|..", "--|>", "<|--", "*--", "--*", "o--", "o..", "..o", "..*", "..>", "-->", "--", ".."}
+var relationOps = []string{"<-->", "<..>", "..|>", "<|..", "--|>", "<|--", "*--", "--*", "o--", "o..", "..o", "..*", "..>", "-->", "--", ".."}
 
 func findRelation(line string) (string, int) {
 	best, bestIdx := "", -1
@@ -315,7 +315,7 @@ func (s *Scene) drawClassRelationPoints(rel classRelation, l *dagre.Label) {
 	}
 	for i := 0; i < len(pts)-1; i++ {
 		line := Line{X1: pts[i].X, Y1: pts[i].Y, X2: pts[i+1].X, Y2: pts[i+1].Y, Stroke: ColorMuted, Width: 1.3}
-		if strings.HasPrefix(rel.op, "..") {
+		if strings.Contains(rel.op, "..") {
 			line.Dash = []float64{5, 4}
 		}
 		s.addLine(line)
@@ -325,6 +325,9 @@ func (s *Scene) drawClassRelationPoints(rel classRelation, l *dagre.Label) {
 	switch rel.op {
 	case "-->", "..>":
 		s.addPolygon(arrowPolygon(endA, endB, 9))
+	case "<-->", "<..>":
+		s.addPolygon(arrowPolygon(endA, endB, 9))
+		s.addPolygon(arrowPolygon(startA, startB, 9))
 	case "<|--", "<|..":
 		s.addPolygon(openArrow(startA, startB, 12))
 	case "..|>", "--|>":

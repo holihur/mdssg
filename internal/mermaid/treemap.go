@@ -25,8 +25,13 @@ func parseTreemap(src string) (*Scene, error) {
 		}
 		line := strings.TrimSpace(raw)
 		lower := strings.ToLower(line)
-		if strings.HasPrefix(lower, "treemap") || strings.HasPrefix(lower, "title ") {
+		if strings.HasPrefix(lower, "treemap") || strings.HasPrefix(lower, "title ") ||
+			strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "class ") ||
+			strings.HasPrefix(lower, "style ") {
 			continue
+		}
+		if idx := strings.Index(line, ":::"); idx >= 0 {
+			line = strings.TrimSpace(line[:idx])
 		}
 		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
 		labelPart, valuePart, hasValue := splitTreemapLine(line)

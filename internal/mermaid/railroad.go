@@ -26,11 +26,15 @@ func parseRailroad(src string) (*Scene, error) {
 		}
 		line = strings.TrimSpace(strings.TrimSuffix(line, ";"))
 		eq := strings.Index(line, "=")
+		sepLen := 1
+		if peg := strings.Index(line, "<-"); peg >= 0 && (eq < 0 || peg < eq) {
+			eq, sepLen = peg, 2
+		}
 		if eq <= 0 {
 			return
 		}
 		name := strings.TrimSpace(line[:eq])
-		expr := strings.TrimSpace(line[eq+1:])
+		expr := strings.TrimSpace(line[eq+sepLen:])
 		if name != "" && expr != "" {
 			rules = append(rules, railroadRule{name: name, expr: expr})
 		}

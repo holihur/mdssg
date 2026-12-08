@@ -124,9 +124,26 @@ func newFlowParser() *flowParser {
 
 func parseFlowchart(src, direction string) (*Scene, error) {
 	p := newFlowParser()
+	inAccDescr := false
 	for lineNo, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
+		if inAccDescr {
+			if line == "}" {
+				inAccDescr = false
+			}
+			continue
+		}
 		if line == "" || strings.HasPrefix(line, "%%") {
+			continue
+		}
+		lower := strings.ToLower(line)
+		if strings.HasPrefix(lower, "accdescr") {
+			if strings.Contains(line, "{") {
+				inAccDescr = true
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "acctitle") {
 			continue
 		}
 		if handleStyleLine(p, line) {
@@ -141,7 +158,9 @@ func parseFlowchart(src, direction string) (*Scene, error) {
 		if strings.HasSuffix(line, ";") {
 			line = strings.TrimSpace(strings.TrimSuffix(line, ";"))
 		}
-		if err := p.parseStatement(line); err != nil {
+		head := flowHeadID(line)
+		allowDangling := head != "" && p.nodes[head] != nil
+		if err := p.parseStatement(line, allowDangling); err != nil {
 			return nil, diagnose("flowchart", lineNo+1, "%v", err)
 		}
 	}
@@ -584,6 +603,12 @@ func (p *flowParser) parseEdge(s string, pos int) (flowEdge, int, bool) {
 	case strings.HasPrefix(rest, "--o"), strings.HasPrefix(rest, "--x"):
 		edge.arrow = true
 		pos += 3
+	case strings.HasPrefix(rest, "---->"):
+		pos += 5
+	case strings.HasPrefix(rest, "----->"):
+		pos += 6
+	case strings.HasPrefix(rest, "--->"):
+		pos += 4
 	case strings.HasPrefix(rest, "-->"), strings.HasPrefix(rest, "==>"), strings.HasPrefix(rest, "-.->"):
 		if strings.HasPrefix(rest, "==>") {
 			edge.style = edgeThick
@@ -640,6 +665,22 @@ func (p *flowParser) parseEdge(s string, pos int) (flowEdge, int, bool) {
 	return edge, pos, true
 }
 
+func flowHeadID(line string) string {
+	line = strings.TrimSpace(line)
+	start := 0
+	for start < len(line) && (line[start] == ' ' || line[start] == '\t') {
+		start++
+	}
+	end := start
+	for end < len(line) && !isRefStop(line[end]) {
+		end++
+	}
+	if end == start {
+		return ""
+	}
+	return line[start:end]
+}
+
 func pos2(s string, pos int) int {
 	pos = skipSpace(s, pos)
 	if pos < len(s) && s[pos] == '&' {
@@ -655,7 +696,7 @@ func skipSpace(s string, pos int) int {
 	return pos
 }
 
-func (p *flowParser) parseStatement(line string) error {
+func (p *flowParser) parseStatement(line string, allowDangling bool) error {
 	first, pos, ok := p.parseNodeRef(line, 0)
 	if !ok {
 		return fmt.Errorf("invalid statement %q", line)
@@ -668,6 +709,9 @@ func (p *flowParser) parseStatement(line string) error {
 		}
 		target, end, ok := p.parseNodeRef(line, next)
 		if !ok {
+			if allowDangling {
+				return nil
+			}
 			return fmt.Errorf("edge %q has no target", line)
 		}
 		end = p.applyInlineClass(line, end, target)
@@ -698,7 +742,6 @@ func (p *flowParser) parseStatement(line string) error {
 		first = target
 		pos = end
 	}
-	return nil
 }
 
 // rankNodes computes longest-path ranks after ignoring DFS back edges, which

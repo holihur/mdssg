@@ -113,6 +113,8 @@ func Render(src string) (scene *Scene, err error) {
 		if errors.As(err, &de) {
 			if de.Type == "" {
 				de.Type = strings.ToLower(fields[0])
+			} else {
+				de.Type = strings.ToLower(de.Type)
 			}
 			return nil, de
 		}

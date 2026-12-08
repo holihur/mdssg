@@ -54,7 +54,7 @@ func parseC4(src string) (*Scene, error) {
 			if len(args) == 0 {
 				continue
 			}
-			if strings.Contains(fnLower, "boundary") {
+			if strings.HasSuffix(strings.TrimSpace(line), "{") {
 				id, label := unquote(args[0]), unquote(args[0])
 				if len(args) > 1 && args[1] != "" {
 					label = unquote(args[1])

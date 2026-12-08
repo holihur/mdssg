@@ -11,6 +11,7 @@ import (
 func parseBlock(src string) (*Scene, error) {
 	p := newFlowParser()
 	columns := 0
+	seenHeader := false
 	var stack []*flowCluster
 	lines := strings.Split(src, "\n")
 	for i, raw := range lines {
@@ -19,8 +20,27 @@ func parseBlock(src string) (*Scene, error) {
 			continue
 		}
 		lower := strings.ToLower(line)
-		if strings.HasPrefix(lower, "block") && (lower == "block" || strings.HasPrefix(lower, "block-beta") || strings.HasPrefix(lower, "block ")) {
+		if lower == "block" || strings.HasPrefix(lower, "block-beta") {
+			if !seenHeader {
+				seenHeader = true
+				continue
+			}
+			c := &flowCluster{id: "__sg_" + strconv.Itoa(len(p.clusters)+1), title: "block"}
+			if len(stack) > 0 {
+				c.parent = stack[len(stack)-1].id
+			}
+			c.node = &flowNode{id: c.id, label: c.title, shape: shapeRect, cluster: c, parent: c.parent, order: len(p.order)}
+			p.clusters = append(p.clusters, c)
+			p.clusterByID[c.id] = c
+			p.nodes[c.id] = c.node
+			p.order = append(p.order, c.node)
+			stack = append(stack, c)
 			continue
+		}
+		if seenHeader {
+			// header already handled
+		} else {
+			seenHeader = true
 		}
 		if strings.HasPrefix(lower, "title ") {
 			// Block titles are represented by the site-level scene title path.
