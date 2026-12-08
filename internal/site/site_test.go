@@ -1061,3 +1061,70 @@ date: 2024-01-03
 		}
 	}
 }
+
+func TestSiteNavTreeFromContent(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "site.json"), `{"title":"Nav","baseURL":""}`)
+	writeTestFile(t, filepath.Join(dir, "content", "hello.md"), "---\ntitle: Hello\n---\n\n## Intro\n\nBody.\n")
+	writeTestFile(t, filepath.Join(dir, "content", "guides", "index.md"), "---\ntitle: Guides\n---\n\n## Overview\n\nBody.\n")
+	writeTestFile(t, filepath.Join(dir, "content", "guides", "start.md"), "---\ntitle: Getting Started\n---\n\n## Step\n\nBody.\n")
+
+	cfg, err := LoadConfig(filepath.Join(dir, "site.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildSite(cfg, BuildOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "posts", "guides", "start", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(raw)
+	for _, want := range []string{
+		`class="site-nav"`,
+		`class="nav-tree"`,
+		`href="/posts/guides/"`,
+		`href="/posts/guides/start/" aria-current="page"`,
+		`class="trail"`,
+		"Getting Started",
+		`class="toc"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("post page missing %q", want)
+		}
+	}
+	if strings.Count(page, `aria-current="page"`) != 1 {
+		t.Errorf("aria-current should mark exactly one tree node")
+	}
+}
+
+func TestSideNavOverridesGeneratedTree(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "site.json"), `{"title":"Side","baseURL":""}`)
+	writeTestFile(t, filepath.Join(dir, "side.md"), "- Support\n  - [Contact](/posts/contact/)\n- [Hello](/posts/hello/)\n")
+	writeTestFile(t, filepath.Join(dir, "content", "hello.md"), "---\ntitle: Hello\n---\n\n## Intro\n\nBody.\n")
+	writeTestFile(t, filepath.Join(dir, "content", "contact.md"), "---\ntitle: Contact Page\n---\n\n## Reach\n\nBody.\n")
+
+	cfg, err := LoadConfig(filepath.Join(dir, "site.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildSite(cfg, BuildOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "posts", "hello", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(raw)
+	for _, want := range []string{
+		"Support",
+		`href="/posts/contact/">Contact</a>`,
+		`href="/posts/hello/" aria-current="page">Hello</a>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("sidebar missing %q", want)
+		}
+	}
+}
