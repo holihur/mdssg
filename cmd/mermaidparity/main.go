@@ -23,6 +23,7 @@ var (
 	edgeIDRE   = regexp.MustCompile(`id="(?:my-svg-)?((?:L[_-]|id_|edge\d+)[^"]*)"`)
 	edgeTailRE = regexp.MustCompile(`_\d+$`)
 	edgeLblRE  = regexp.MustCompile(`(?s)<g[^>]*class="edgeLabel"[^>]*>(.*?)</g>`)
+	erEdgeRE   = regexp.MustCompile(`^id_entity-(.+?)-\d+_entity-(.+?)-\d+_\d+$`)
 	tagRE      = regexp.MustCompile(`<[^>]+>`)
 	flowRE     = regexp.MustCompile(`<g class="[^"]*node[^"]*"[^>]*id="[^"]*-flowchart-([^"]+?)-\d+"[^>]*transform="translate\(([-\d.]+),\s*([-\d.]+)\)"`)
 	classRE    = regexp.MustCompile(`<g class="[^"]*node[^"]*"[^>]*id="[^"]*-classId-([^"]+?)-\d+"[^>]*transform="translate\(([-\d.]+),\s*([-\d.]+)\)"`)
@@ -100,6 +101,13 @@ func main() {
 		for id := range refEdgeIDs {
 			if a, b, ok := splitOfficialEdge(id, refs); ok {
 				refPairs[a+"\x00"+b] = true
+			}
+		}
+	}
+	if strings.HasPrefix(scene.Kind, "erdiagram") {
+		for id := range refEdgeIDs {
+			if m := erEdgeRE.FindStringSubmatch(id); len(m) == 3 {
+				refPairs[m[1]+"\x00"+m[2]] = true
 			}
 		}
 	}

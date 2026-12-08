@@ -89,15 +89,17 @@ go run ./cmd/mermaidparity -src diagram.mmd -ref diagram.svg -tol 0.05
 ```
 
 Sampled official references (10 diagrams per type) currently report
-**node/edge/label/connectivity topology 40/40**, and **24/40 within 5%**
-geometry. Documented deviations:
+**node/edge/label counts 40/40**, **flowchart/class/ER connectivity 40/40**
+(state SVG edge ids do not encode endpoints, so state is checked by counts
+and labels), and **24/40 within 5%** geometry. Documented deviations:
 
 - flowchart with long LR edge labels: 6.6%
 - class diagrams with multiple inheritance/notes: 5.5–69.7%
 - ER dense multi-entity diagrams: 5.6–12.5%
 - state single-node diagrams: 5.7%
-- geometry only: every sampled node/edge/label count and flow/class
-  connectivity matches; the remaining differences are positions/sizes
+- geometry only: every sampled node/edge/label count and comparable
+  flow/class/ER connectivity matches; the remaining differences are
+  positions/sizes
 - non-Dagre diagram families (block, C4, railroad, wardley, journey, etc.)
   use structural/approximate layouts
 - official icon packs, HTML label layout and ELK-specific geometry are
