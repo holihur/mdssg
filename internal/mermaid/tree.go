@@ -87,6 +87,7 @@ func cleanTreeLabel(s string) string {
 	s = unquote(s)
 	s = strings.ReplaceAll(s, "<br/>", "\n")
 	s = strings.ReplaceAll(s, "<br>", "\n")
+	s = strings.ReplaceAll(s, "`", "")
 	return strings.TrimSpace(s)
 }
 
@@ -94,12 +95,20 @@ func parseTree(src string) (*Scene, error) {
 	treeView := strings.Contains(strings.ToLower(src), "treeview")
 	var roots []*treeNode
 	var stack []*treeNode
-	for _, raw := range strings.Split(src, "\n") {
+	lines := strings.Split(src, "\n")
+	for li := 0; li < len(lines); li++ {
+		raw := lines[li]
 		if strings.TrimSpace(raw) == "" || strings.HasPrefix(strings.TrimSpace(raw), "%%") {
 			continue
 		}
 		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
 		label := strings.TrimSpace(raw)
+		if !treeView {
+			for strings.Count(label, "[") > strings.Count(label, "]") && li+1 < len(lines) {
+				li++
+				label += "\n" + strings.TrimSpace(lines[li])
+			}
+		}
 		if strings.HasPrefix(strings.ToLower(label), "mindmap") || strings.HasPrefix(strings.ToLower(label), "treeview") {
 			continue
 		}
