@@ -20,7 +20,7 @@ type pieSlice struct {
 func parsePie(src string) (*Scene, error) {
 	title := ""
 	var slices []pieSlice
-	for _, raw := range strings.Split(src, "\n") {
+	for lineNo, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
@@ -42,12 +42,12 @@ func parsePie(src string) (*Scene, error) {
 		}
 		idx := strings.IndexByte(line, ':')
 		if idx < 0 {
-			continue
+			return nil, diagnose("pie", lineNo+1, "slice %q is missing a value", line)
 		}
 		label := unquote(strings.TrimSpace(line[:idx]))
 		value, err := strconv.ParseFloat(strings.TrimSpace(line[idx+1:]), 64)
 		if err != nil || value < 0 {
-			continue
+			return nil, diagnose("pie", lineNo+1, "slice %q has an invalid value", line)
 		}
 		slices = append(slices, pieSlice{label: label, value: value})
 	}

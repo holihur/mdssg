@@ -39,9 +39,8 @@ func parseER(src string) (*Scene, error) {
 		}
 		if strings.HasSuffix(line, "{") && !strings.Contains(line, "--") && !strings.Contains(line, "..") {
 			raw := strings.TrimSpace(strings.TrimSuffix(line, "{"))
-			rawName, rawLabel := parseEntityName(raw)
-			name, class := splitStyleClass(rawName)
-			label := stripStyleClass(rawLabel)
+			raw, class := splitStyleClass(raw)
+			name, label := parseEntityName(raw)
 			if name == "" {
 				return nil, diagnose("erDiagram", i+1, "entity has no name")
 			}
@@ -61,6 +60,21 @@ func parseER(src string) (*Scene, error) {
 					n.attrs = append(n.attrs, unquote(attr))
 				}
 			}
+			continue
+		}
+		if alias, ok := parseERAlias(line); ok {
+			from, to := p.node(alias.from), p.node(alias.to)
+			from.shape, to.shape = shapeEntity, shapeEntity
+			if alias.fromClass != "" {
+				from.classes = append(from.classes, alias.fromClass)
+			}
+			if alias.toClass != "" {
+				to.classes = append(to.classes, alias.toClass)
+			}
+			p.edges = append(p.edges, &flowEdge{
+				from: from, to: to, label: alias.label,
+				er: &erRelation{leftCard: alias.leftCard, rightCard: alias.rightCard},
+			})
 			continue
 		}
 		op, idx := "", -1
@@ -113,6 +127,56 @@ func parseER(src string) (*Scene, error) {
 	scene := p.layout("TB")
 	scene.fit()
 	return scene, nil
+}
+
+type erAlias struct {
+	from, to, fromClass, toClass, label string
+	leftCard, rightCard                 string
+}
+
+func parseERAlias(line string) (erAlias, bool) {
+	idx := strings.Index(strings.ToLower(line), " to ")
+	if idx < 0 {
+		return erAlias{}, false
+	}
+	left := strings.TrimSpace(line[:idx])
+	rest := strings.TrimSpace(line[idx+4:])
+	label := ""
+	if colon := findRelationColon(rest); colon >= 0 {
+		label = strings.TrimSpace(rest[colon+1:])
+		rest = strings.TrimSpace(rest[:colon])
+	}
+	lf := strings.Fields(left)
+	rf := strings.Fields(rest)
+	if len(lf) < 1 || len(rf) < 1 {
+		return erAlias{}, false
+	}
+	leftName, leftClass := splitStyleClass(lf[0])
+	rightName, rightClass := splitStyleClass(rf[len(rf)-1])
+	if leftName == "" || rightName == "" {
+		return erAlias{}, false
+	}
+	leftCard := strings.Join(lf[1:], " ")
+	rightCard := strings.Join(rf[:len(rf)-1], " ")
+	return erAlias{
+		from: leftName, to: rightName, fromClass: leftClass, toClass: rightClass,
+		label: label, leftCard: erCardSymbol(leftCard), rightCard: erCardSymbol(rightCard),
+	}, true
+}
+
+func erCardSymbol(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	switch s {
+	case "1", "one", "only one":
+		return "||"
+	case "0..1", "zero or one", "optionally one":
+		return "o|"
+	case "0..*", "zero or more", "many", "zero or many":
+		return "o{"
+	case "1..*", "one or more", "one or many":
+		return "|{"
+	}
+	return s
 }
 
 func parseEntityName(raw string) (string, string) {

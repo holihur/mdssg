@@ -191,6 +191,44 @@
   }
 })();
 </script>
+<script>
+(function () {
+  var trees = document.querySelectorAll("details.site-tree");
+  if (!trees.length) return;
+  var saved = null;
+  try {
+    saved = localStorage.getItem("tree-open");
+  } catch (e) {}
+  var desktop = window.matchMedia("(min-width: 1280px)");
+  var lastApplied = null;
+
+  function apply() {
+    var open = saved === null ? desktop.matches : saved === "1";
+    lastApplied = open;
+    trees.forEach(function (tree) {
+      tree.open = open;
+    });
+  }
+
+  trees.forEach(function (tree) {
+    tree.addEventListener("toggle", function () {
+      if (this.open === lastApplied) return;
+      lastApplied = this.open;
+      saved = this.open ? "1" : "0";
+      try {
+        localStorage.setItem("tree-open", saved);
+      } catch (e) {}
+    });
+  });
+
+  apply();
+  if (desktop.addEventListener) {
+    desktop.addEventListener("change", apply);
+  } else if (desktop.addListener) {
+    desktop.addListener(apply);
+  }
+})();
+</script>
 
 </body>
 </html>
@@ -223,6 +261,17 @@
   {{if .Pagination.HasNext}}<a href="{{.Pagination.NextURL}}">Older →</a>{{else}}<span></span>{{end}}
 </nav>
 {{end}}
+{{end}}
+
+{{define "navtree"}}
+<ul class="nav-tree">
+{{range .}}
+  <li{{if .Active}} class="active"{{else if .Trail}} class="trail"{{end}}>
+    {{if .URL}}<a href="{{.URL}}"{{if .Active}} aria-current="page"{{end}}>{{.Title}}</a>{{else}}<span class="nav-group">{{.Title}}</span>{{end}}
+    {{if .Children}}{{template "navtree" .Children}}{{end}}
+  </li>
+{{end}}
+</ul>
 {{end}}
 
 {{define "toc"}}

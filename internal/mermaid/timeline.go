@@ -38,7 +38,14 @@ func parseTimeline(src string) (*Scene, error) {
 			text, desc := line, ""
 			if idx := strings.IndexByte(line, ':'); idx >= 0 {
 				text = strings.TrimSpace(line[:idx])
-				desc = strings.TrimSpace(line[idx+1:])
+				parts := strings.Split(line[idx+1:], ":")
+				var events []string
+				for _, p := range parts {
+					if p = strings.TrimSpace(p); p != "" {
+						events = append(events, p)
+					}
+				}
+				desc = strings.Join(events, " · ")
 			}
 			sections[cur].events = append(sections[cur].events, timelineEvent{text: text, desc: desc})
 		}

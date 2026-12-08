@@ -47,6 +47,7 @@ type PageData struct {
 	Tag           *Tag
 	Tags          []*Tag
 	Years         []YearGroup
+	Nav           []*NavItem
 	Pagination    Pagination
 	PrevPost      *Post
 	NextPost      *Post

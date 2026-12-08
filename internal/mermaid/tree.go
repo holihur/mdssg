@@ -129,6 +129,9 @@ func parseTree(src string) (*Scene, error) {
 		if label == "" {
 			continue
 		}
+		if strings.HasPrefix(strings.TrimSpace(label), ")))") {
+			return nil, diagnose("mindmap", li+1, "invalid mindmap node %q", label)
+		}
 		n := &treeNode{label: label, depth: indent}
 		for len(stack) > 0 && stack[len(stack)-1].depth >= indent {
 			stack = stack[:len(stack)-1]

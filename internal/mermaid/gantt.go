@@ -30,7 +30,7 @@ func parseGantt(src string) (*Scene, error) {
 	title := ""
 	axisFormat := ""
 	excludeWeekend := false
-	for _, raw := range strings.Split(src, "\n") {
+	for lineNo, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
@@ -45,7 +45,9 @@ func parseGantt(src string) (*Scene, error) {
 		case strings.HasPrefix(lower, "axisformat "):
 			axisFormat = strings.TrimSpace(line[len("axisFormat "):])
 			continue
-		case strings.HasPrefix(lower, "todaymarker"):
+		case strings.HasPrefix(lower, "todaymarker"), strings.HasPrefix(lower, "weekend"), strings.HasPrefix(lower, "weekday"),
+			strings.HasPrefix(lower, "tickinterval"), strings.HasPrefix(lower, "inclusiveenddates"),
+			strings.HasPrefix(lower, "topaxis"), strings.HasPrefix(lower, "displaymode"):
 			continue
 		case strings.HasPrefix(lower, "excludes "):
 			if strings.Contains(lower, "weekend") {
@@ -59,7 +61,7 @@ func parseGantt(src string) (*Scene, error) {
 		default:
 			idx := strings.IndexByte(line, ':')
 			if idx < 0 {
-				continue
+				return nil, diagnose("gantt", lineNo+1, "task %q is missing ':'", line)
 			}
 			name := strings.TrimSpace(line[:idx])
 			parts := strings.Split(line[idx+1:], ",")

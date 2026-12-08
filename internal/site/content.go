@@ -98,7 +98,7 @@ func loadPosts(cfg *Config, includeDrafts bool, cache map[string]*Post) ([]*Post
 			}
 		}
 		if post == nil {
-			post, err = parsePost(cfg, path, src)
+			post, err = parsePost(cfg, root, path, src)
 			if err != nil {
 				return err
 			}
@@ -140,7 +140,7 @@ func clonePost(p *Post) *Post {
 	return &cp
 }
 
-func parsePost(cfg *Config, path, src string) (*Post, error) {
+func parsePost(cfg *Config, contentRoot, path, src string) (*Post, error) {
 	fm, body, err := parseFrontMatter(src, cfg.Location())
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -157,9 +157,9 @@ func parsePost(cfg *Config, path, src string) (*Post, error) {
 		title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}
 
-	slug := fm.Slug
+	slug := strings.Trim(fm.Slug, "/")
 	if slug == "" {
-		slug = slugFromFilename(path)
+		slug = slugFromContentPath(contentRoot, path)
 	}
 	if slug == "" {
 		slug = Slugify(title)
@@ -266,6 +266,37 @@ func Slugify(s string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
+}
+
+// slugFromContentPath preserves nested content directories in the public URL.
+// A file named index.md represents its directory, so content/guides/index.md
+// becomes /posts/guides/ and content/guides/start.md becomes
+// /posts/guides/start/.
+func slugFromContentPath(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return slugFromFilename(path)
+	}
+	rel = filepath.ToSlash(rel)
+	dir := filepath.ToSlash(filepath.Dir(rel))
+	base := strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel))
+	name := slugFromFilename(path)
+	if strings.EqualFold(base, "index") {
+		name = ""
+	}
+	parts := make([]string, 0, 4)
+	for _, part := range strings.Split(dir, "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		if slug := Slugify(part); slug != "" {
+			parts = append(parts, slug)
+		}
+	}
+	if name != "" {
+		parts = append(parts, name)
+	}
+	return strings.Join(parts, "/")
 }
 
 func slugFromFilename(path string) string {

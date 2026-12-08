@@ -207,7 +207,7 @@ func (p *classParser) class(name string) *classInfo {
 	return c
 }
 
-var relationOps = []string{"<-->", "<..>", "..|>", "<|..", "--|>", "<|--", "*--", "--*", "o--", "o..", "..o", "..*", "..>", "-->", "--", ".."}
+var relationOps = []string{"<|--|>", "<|..|>", "<-->", "<..>", "..|>", "<|..", "--|>", "<|--", "*--", "--*", "o--", "o..", "..o", "..*", "..>", "-->", "--", ".."}
 
 func findRelation(line string) (string, int) {
 	best, bestIdx := "", -1
@@ -383,6 +383,9 @@ func (s *Scene) drawClassRelationPoints(rel classRelation, l *dagre.Label) {
 	case "<-->", "<..>":
 		s.addPolygon(arrowPolygon(endA, endB, 9))
 		s.addPolygon(arrowPolygon(startA, startB, 9))
+	case "<|--|>", "<|..|>":
+		s.addPolygon(openArrow(endA, endB, 12))
+		s.addPolygon(openArrow(startA, startB, 12))
 	case "<|--", "<|..":
 		s.addPolygon(openArrow(startA, startB, 12))
 	case "..|>", "--|>":

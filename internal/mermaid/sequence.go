@@ -132,7 +132,7 @@ func (p *seqParser) participant(name string) *seqParticipant {
 	if existing, ok := p.byName[name]; ok {
 		return existing
 	}
-	pt := &seqParticipant{id: name, label: name, order: len(p.participants)}
+	pt := &seqParticipant{id: name, label: cleanVisibleText(name), order: len(p.participants)}
 	p.participants = append(p.participants, pt)
 	if len(p.boxStack) > 0 {
 		b := p.boxStack[len(p.boxStack)-1]
@@ -156,13 +156,16 @@ func (p *seqParser) startBox(line string) {
 
 func (p *seqParser) addDeclaration(line string) {
 	rest := strings.TrimSpace(line[strings.IndexByte(line, ' ')+1:])
+	if i := strings.Index(rest, "@{"); i >= 0 {
+		rest = strings.TrimSpace(rest[:i])
+	}
 	id, label := rest, rest
 	if idx := strings.Index(strings.ToLower(rest), " as "); idx >= 0 {
 		id = strings.TrimSpace(rest[:idx])
 		label = strings.TrimSpace(rest[idx+4:])
 	}
 	pt := p.participant(id)
-	pt.label = unquote(label)
+	pt.label = cleanVisibleText(unquote(label))
 	p.byName[pt.label] = pt
 }
 
@@ -460,7 +463,7 @@ func (p *seqParser) layout() *Scene {
 	var labels []Text
 	for _, pt := range p.participants {
 		boxes = append(boxes, Rect{X: pt.x - pt.w/2, Y: margin, W: pt.w, H: headerH, RX: 4, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
-		labels = append(labels, Text{X: pt.x, Y: margin + headerH/2 + 13*0.35, Content: pt.label, Size: fontSize, Anchor: AnchorMiddle, Bold: true, Color: ColorText})
+		labels = append(labels, Text{X: pt.x, Y: margin + headerH/2 + 13*0.35, Content: cleanVisibleText(pt.label), Size: fontSize, Anchor: AnchorMiddle, Bold: true, Color: ColorText})
 		lifelines = append(lifelines, Line{X1: pt.x, Y1: margin + headerH, X2: pt.x, Y2: height - 10, Stroke: ColorBorder, Width: 1, Dash: []float64{4, 4}})
 	}
 

@@ -20,7 +20,7 @@ func parseJourney(src string) (*Scene, error) {
 	title := ""
 	var sections []journeySection
 	cur := -1
-	for _, raw := range strings.Split(src, "\n") {
+	for lineNo, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
@@ -40,14 +40,15 @@ func parseJourney(src string) (*Scene, error) {
 				cur = 0
 			}
 			parts := strings.Split(line, ":")
-			text := strings.TrimSpace(parts[0])
-			score := 3
-			actor := ""
-			if len(parts) > 1 {
-				if v, err := strconv.Atoi(strings.TrimSpace(parts[1])); err == nil {
-					score = v
-				}
+			if len(parts) < 2 {
+				return nil, diagnose("journey", lineNo+1, "task %q is missing a score", line)
 			}
+			text := strings.TrimSpace(parts[0])
+			score, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+			if err != nil {
+				return nil, diagnose("journey", lineNo+1, "task %q has an invalid score", line)
+			}
+			actor := ""
 			if len(parts) > 2 {
 				actor = strings.TrimSpace(parts[2])
 			}

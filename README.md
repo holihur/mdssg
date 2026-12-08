@@ -186,7 +186,20 @@ my-site/
 
 ## 内容与 Front matter
 
-文件放在 `content/` 下，支持 `.md` / `.markdown`。front matter 使用 `---` 包裹：
+文件放在 `content/` 下，支持 `.md` / `.markdown`，并支持任意层级子目录。目录会保留在 URL 中：
+
+```text
+content/
+├── hello-world.md                 -> /posts/hello-world/
+├── guides/
+│   ├── index.md                   -> /posts/guides/
+│   └── getting-started.md         -> /posts/guides/getting-started/
+└── notes/
+    └── deep/
+        └── post.md                -> /posts/notes/deep/post/
+```
+
+`index.md` 表示它所在的目录；PDF 与原始 Markdown 也使用相同的嵌套路径。front matter 使用 `---` 包裹：
 
 ```markdown
 ---

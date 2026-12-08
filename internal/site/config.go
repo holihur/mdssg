@@ -28,6 +28,7 @@ type Config struct {
 	ChangelogFile string         `json:"changelogFile"`
 	HeaderFile    string         `json:"headerFile"`
 	FooterFile    string         `json:"footerFile"`
+	SideFile      string         `json:"sideFile"`
 	PDF           *bool          `json:"pdf"`
 	PDFFont       string         `json:"pdfFont"`
 	Markdown      *bool          `json:"markdown"`
@@ -89,6 +90,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.FooterFile == "" {
 		c.FooterFile = "footer.md"
+	}
+	if c.SideFile == "" {
+		c.SideFile = "side.md"
 	}
 	if c.PDF == nil {
 		enabled := true
@@ -190,6 +194,12 @@ func (c *Config) HeaderPath() string {
 // disabled.
 func (c *Config) FooterPath() string {
 	return c.optionalPath(c.FooterFile)
+}
+
+// SidePath returns the absolute sidebar Markdown path, or "" when disabled.
+// When the file does not exist the tree is generated from the content layout.
+func (c *Config) SidePath() string {
+	return c.optionalPath(c.SideFile)
 }
 
 func (c *Config) optionalPath(name string) string {

@@ -998,3 +998,66 @@ func TestParallelPageRenderingDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedContentDirectories(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "site.json"), `{
+  "title": "Nested",
+  "baseURL": "https://example.com",
+  "perPage": 10
+}`)
+	writeTestFile(t, filepath.Join(dir, "content", "guides", "getting-started.md"), `---
+title: Getting Started
+date: 2024-01-02
+---
+# Start
+`)
+	writeTestFile(t, filepath.Join(dir, "content", "guides", "index.md"), `---
+title: Guides
+date: 2024-01-01
+---
+# Guides
+`)
+	writeTestFile(t, filepath.Join(dir, "content", "notes", "deep", "post.md"), `---
+title: Deep Post
+date: 2024-01-03
+---
+# Deep
+`)
+	cfg, err := LoadConfig(filepath.Join(dir, "site.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := BuildSite(cfg, BuildOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Posts != 3 {
+		t.Fatalf("posts = %d, want 3", res.Posts)
+	}
+	out := cfg.OutputPath()
+	for _, rel := range []string{
+		"posts/guides/getting-started/index.html",
+		"posts/guides/index.html",
+		"posts/notes/deep/post/index.html",
+		"posts/guides/getting-started.md",
+		"posts/guides.md",
+		"posts/notes/deep/post.md",
+		"pdf/guides/getting-started.pdf",
+		"pdf/guides.pdf",
+		"pdf/notes/deep/post.pdf",
+	} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("missing nested output %s: %v", rel, err)
+		}
+	}
+	page, err := os.ReadFile(filepath.Join(out, "posts", "guides", "getting-started", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/posts/guides/getting-started/", "/pdf/guides/getting-started.pdf", "/posts/guides/getting-started.md"} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("nested page missing %q", want)
+		}
+	}
+}

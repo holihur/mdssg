@@ -141,6 +141,9 @@ func parseState(src string) (*Scene, error) {
 		}
 		if !strings.HasPrefix(lower, "state ") {
 			name := stripStyleClass(unquote(line))
+			if name == "" || !validStateName(name) {
+				return nil, diagnose("stateDiagram", lineNo+1, "invalid state statement %q", line)
+			}
 			n := p.node(name)
 			n.shape = shapeState
 			n.label = name
@@ -164,6 +167,18 @@ func parseState(src string) (*Scene, error) {
 		scene.Width = 105.4
 	}
 	return scene, nil
+}
+
+func validStateName(s string) bool {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) == 0 {
+		return false
+	}
+	switch r[0] {
+	case '!', ')', '(', '@', '#', '$', '%', '^', '&', '*':
+		return false
+	}
+	return true
 }
 
 func parseStateDecl(body string) (id, label, typ string) {

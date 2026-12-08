@@ -1,5 +1,13 @@
 {{template "header" .}}
-<div class="post-layout{{if .Post.ShowTOC}} has-toc{{end}}">
+<div class="post-layout{{if .Nav}} has-tree{{end}}{{if .Post.ShowTOC}} has-toc{{end}}">
+{{if .Nav}}
+<nav class="site-nav" aria-label="Site pages">
+<details class="site-tree" open>
+  <summary>All pages</summary>
+  {{template "navtree" .Nav}}
+</details>
+</nav>
+{{end}}
 {{if .Post.ShowTOC}}
 <details class="toc" open aria-label="Table of contents">
   <summary>On this page</summary>

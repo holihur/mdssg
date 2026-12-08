@@ -666,3 +666,118 @@ func TestClassStateERStylesApplied(t *testing.T) {
 		t.Fatal("ER classDef style was not applied")
 	}
 }
+
+func TestSequenceActorMetadata(t *testing.T) {
+	scene := mustRender(t, `sequenceDiagram
+participant Alice@{ "type" : "boundary" }
+participant Bob
+Alice->>Bob: Hello
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "@{") || strings.Contains(labels, `"type"`) {
+		t.Fatalf("sequence actor metadata leaked: %s", labels)
+	}
+	if strings.Count(labels, "Alice") != 1 {
+		t.Fatalf("sequence participant duplicated: %s", labels)
+	}
+}
+
+func TestTimelineMultipleEvents(t *testing.T) {
+	scene := mustRender(t, `timeline
+2024 : Release : Hotfix
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, " : ") {
+		t.Fatalf("timeline separator leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "Release") || !strings.Contains(labels, "Hotfix") {
+		t.Fatalf("timeline events missing: %s", labels)
+	}
+}
+
+func TestERAliasRelationship(t *testing.T) {
+	scene := mustRender(t, `erDiagram
+CAR 1 to zero or more NAMED-DRIVER : allows
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"CAR", "NAMED-DRIVER", "allows"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing ER alias label %q in %s", want, labels)
+		}
+	}
+	if len(scene.Edges) != 1 {
+		t.Fatalf("ER alias edges = %d, want 1", len(scene.Edges))
+	}
+}
+
+func TestClassBidirectionalInheritance(t *testing.T) {
+	scene := mustRender(t, "classDiagram\nAnimal <|--|> Zebra\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "|>") {
+		t.Fatalf("class bidirectional syntax leaked: %s", labels)
+	}
+	if len(scene.Nodes) != 2 || len(scene.Edges) != 1 {
+		t.Fatalf("class bidirectional nodes/edges = %d/%d, want 2/1", len(scene.Nodes), len(scene.Edges))
+	}
+}
+
+func TestEREntityStyleToken(t *testing.T) {
+	scene := mustRender(t, `erDiagram
+classDef someclass fill:#f96
+CAR:::someclass {
+  string registrationNumber
+}
+`)
+	if strings.Contains(sceneLabels(scene), ":::") {
+		t.Fatalf("ER entity style leaked: %s", sceneLabels(scene))
+	}
+	found := false
+	for _, r := range scene.Rects {
+		if r.FillHex == "#f96" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("ER entity classDef style not applied")
+	}
+}
+
+func TestSequenceBreakTags(t *testing.T) {
+	scene := mustRender(t, `sequenceDiagram
+participant Alice as Alice<br/>Johnson
+Alice->John: Hello<br/>John
+`)
+	labels := sceneLabels(scene)
+	for _, bad := range []string{"<br/>", "<br>"} {
+		if strings.Contains(labels, bad) {
+			t.Fatalf("sequence break tag leaked: %s", labels)
+		}
+	}
+	if !strings.Contains(labels, "Alice Johnson") || !strings.Contains(labels, "Hello John") {
+		t.Fatalf("sequence break tag not converted: %s", labels)
+	}
+}
+
+func TestInvalidSyntaxDiagnostics(t *testing.T) {
+	cases := []struct {
+		src, typ string
+		line     int
+	}{
+		{"stateDiagram-v2\n[*] --> A\n!!!! garbage\n", "statediagram", 3},
+		{"mindmap\nroot\n))) garbage\n", "mindmap", 3},
+		{"journey\n!!!! junk\n", "journey", 2},
+		{"pie\n@@@ gunk\n", "pie", 2},
+		{"gantt\nno colon here\n", "gantt", 2},
+	}
+	for _, tc := range cases {
+		_, err := Render(tc.src)
+		var de *DiagnosticError
+		if !errors.As(err, &de) {
+			t.Errorf("%q: got %T %v, want DiagnosticError", tc.src, err, err)
+			continue
+		}
+		if de.Type != tc.typ || de.Line != tc.line {
+			t.Errorf("%q: diagnostic type/line = %q/%d, want %q/%d", tc.src, de.Type, de.Line, tc.typ, tc.line)
+		}
+	}
+}

@@ -69,6 +69,10 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	}
 	sortPosts(posts)
 	tags := assignTags(posts)
+	nav, err := loadNavigation(cfg, posts)
+	if err != nil {
+		return nil, err
+	}
 
 	changelog, hasChangelog, err := loadChangelog(cfg)
 	if err != nil {
@@ -161,6 +165,7 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 			CanonicalPath: p.URL,
 			BodyClass:     "container-wide",
 			Post:          p,
+			Nav:           markNavActive(nav, p.URL),
 			Year:          year,
 			Generated:     generated,
 		}
@@ -194,6 +199,7 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 			CanonicalPath: changelog.URL,
 			BodyClass:     "container-wide",
 			Post:          changelog,
+			Nav:           markNavActive(nav, changelog.URL),
 			Year:          year,
 			Generated:     generated,
 		}
