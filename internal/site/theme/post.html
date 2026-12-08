@@ -1,0 +1,29 @@
+{{template "header" .}}
+<div class="post-layout{{if .Post.ShowTOC}} has-toc{{end}}">
+{{if .Post.ShowTOC}}
+<details class="toc" open aria-label="Table of contents">
+  <summary>On this page</summary>
+  {{template "toc" .Post.TOC}}
+</details>
+{{end}}
+<article class="post">
+  <header class="post-header">
+    <h1>{{.Post.Title}}</h1>
+    <p class="meta">
+      {{if .Post.DateDisplay}}<time datetime="{{.Post.DateISO}}">{{.Post.DateDisplay}}</time>{{end}}
+      {{if .Post.ReadingTime}}<span>{{.Post.ReadingTime}} min read</span>{{end}}
+      {{if .Post.WordCount}}<span>{{.Post.WordCount}} words</span>{{end}}
+    </p>
+    {{if .Post.Tags}}<p class="tags">{{range .Post.Tags}}<a class="tag" href="{{.URL}}">{{.Name}}</a>{{end}}</p>{{end}}
+    {{if .Post.PDFURL}}<p class="pdf-download"><a class="pdf-button" href="{{.Post.PDFURL}}" download>Download PDF</a>{{if .Post.MarkdownURL}}<a class="pdf-button md-button" href="{{.Post.MarkdownURL}}" type="text/markdown">Raw Markdown</a>{{end}}</p>{{else if .Post.MarkdownURL}}<p class="pdf-download"><a class="pdf-button md-button" href="{{.Post.MarkdownURL}}" type="text/markdown">Raw Markdown</a></p>{{end}}
+  </header>
+  <div class="content">{{.Post.Content}}</div>
+  {{if or .PrevPost .NextPost}}
+  <nav class="post-nav" aria-label="Post navigation">
+    {{if .PrevPost}}<a class="prev" href="{{.PrevPost.URL}}">← {{.PrevPost.Title}}</a>{{else}}<span></span>{{end}}
+    {{if .NextPost}}<a class="next" href="{{.NextPost.URL}}">{{.NextPost.Title}} →</a>{{end}}
+  </nav>
+  {{end}}
+</article>
+</div>
+{{template "footer" .}}

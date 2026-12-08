@@ -1,0 +1,15 @@
+{
+  "title": "Mdssg 文档",
+  "description": "一个纯 Go、零第三方依赖的 Markdown 静态站点生成器",
+  "baseURL": "https://example.com",
+  "author": "Mdssg",
+  "language": "zh-CN",
+  "contentDir": "content",
+  "outputDir": "public",
+  "staticDir": "static",
+  "themeDir": "",
+  "perPage": 5,
+  "timezone": "Asia/Shanghai",
+  "mermaid": true,
+  "pdf": true
+}

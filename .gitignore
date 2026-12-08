@@ -1,0 +1,8 @@
+/public/
+/bin/
+.mdssg-cache.json
+node_modules/
+
+# local goal state and ad-hoc binaries
+.pi/
+mermaidparity

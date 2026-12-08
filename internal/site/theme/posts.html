@@ -1,0 +1,5 @@
+{{template "header" .}}
+<h1>{{.Title}}</h1>
+{{if .Description}}<p class="meta">{{.Description}}</p>{{end}}
+{{template "postlist" .}}
+{{template "footer" .}}

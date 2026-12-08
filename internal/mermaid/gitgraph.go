@@ -1,0 +1,136 @@
+package mermaid
+
+import (
+	"strings"
+)
+
+type gitBranch struct {
+	name  string
+	x     float64
+	lastY float64
+	has   bool
+}
+
+type gitCommit struct {
+	branch string
+	x, y   float64
+	label  string
+	tag    string
+	merge  string
+}
+
+func parseGitGraph(src string) (*Scene, error) {
+	branches := []*gitBranch{{name: "main"}}
+	byName := map[string]*gitBranch{"main": branches[0]}
+	cur := "main"
+	var commits []gitCommit
+	y := 0.0
+	for _, raw := range strings.Split(src, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "%%") || strings.HasPrefix(strings.ToLower(line), "gitgraph") {
+			continue
+		}
+		lower := strings.ToLower(line)
+		switch {
+		case strings.HasPrefix(lower, "commit"):
+			label, tag := parseCommitAttrs(line)
+			y += 44
+			commits = append(commits, gitCommit{branch: cur, label: label, tag: tag, y: y})
+			if b := byName[cur]; b != nil {
+				b.lastY = y
+				b.has = true
+			}
+		case strings.HasPrefix(lower, "branch "):
+			name := strings.TrimSpace(line[len("branch "):])
+			if byName[name] == nil {
+				b := &gitBranch{name: name, lastY: byName[cur].lastY}
+				branches = append(branches, b)
+				byName[name] = b
+			}
+		case strings.HasPrefix(lower, "checkout "), strings.HasPrefix(lower, "switch "):
+			name := strings.TrimSpace(line[strings.IndexByte(line, ' ')+1:])
+			if byName[name] != nil {
+				cur = name
+			}
+		case strings.HasPrefix(lower, "merge "):
+			name := strings.TrimSpace(line[len("merge "):])
+			if idx := strings.Index(name, " "); idx >= 0 {
+				name = name[:idx]
+			}
+			y += 44
+			commits = append(commits, gitCommit{branch: cur, y: y, merge: name})
+			if b := byName[cur]; b != nil {
+				b.lastY = y
+				b.has = true
+			}
+		}
+	}
+	if len(commits) == 0 {
+		return nil, errEmpty("gitGraph")
+	}
+	const (
+		margin = 24.0
+		laneW  = 90.0
+	)
+	scene := &Scene{}
+	for i, b := range branches {
+		b.x = margin + float64(i)*laneW
+		scene.addText(Text{X: b.x, Y: 20, Content: b.name, Size: 12, Bold: true, Anchor: AnchorMiddle, Color: ColorText})
+		scene.addLine(Line{X1: b.x, Y1: 30, X2: b.x, Y2: y + 30, Stroke: ColorBorder, Width: 1.2})
+	}
+	branchCommit := map[string]gitCommit{}
+	for _, c := range commits {
+		b := byName[c.branch]
+		if b == nil {
+			continue
+		}
+		if prev, ok := branchCommit[c.branch]; ok {
+			scene.addLine(Line{X1: prev.x, Y1: prev.y, X2: b.x, Y2: c.y, Stroke: ColorMuted, Width: 1.4})
+		} else if b.lastY > 0 && c.y > b.lastY {
+			scene.addLine(Line{X1: b.x, Y1: b.lastY, X2: b.x, Y2: c.y, Stroke: ColorMuted, Width: 1.4})
+		}
+		c.x = b.x
+		branchCommit[c.branch] = c
+		scene.addEllipse(Ellipse{CX: c.x, CY: c.y, RX: 6, RY: 6, Fill: ColorAccent, Stroke: ColorAccent, StrokeSize: 1})
+		if c.merge != "" {
+			if other := byName[c.merge]; other != nil {
+				scene.addLine(Line{X1: other.x, Y1: c.y, X2: c.x, Y2: c.y, Stroke: ColorMuted, Width: 1.4})
+			}
+		}
+		if c.label != "" {
+			scene.addText(Text{X: c.x + 12, Y: c.y + 4, Content: c.label, Size: 10, Color: ColorMuted})
+		}
+		if c.tag != "" {
+			scene.addText(Text{X: c.x + 12, Y: c.y + 17, Content: c.tag, Size: 9, Color: ColorAccent})
+		}
+	}
+	scene.Width = margin + float64(len(branches))*laneW + 100
+	scene.Height = y + 50
+	scene.fit()
+	return scene, nil
+}
+
+func parseCommitAttrs(line string) (label, tag string) {
+	return commitAttr(line, "id"), commitAttr(line, "tag")
+}
+
+func commitAttr(line, key string) string {
+	idx := strings.Index(line, key+":")
+	if idx < 0 {
+		return ""
+	}
+	rest := strings.TrimSpace(line[idx+len(key)+1:])
+	if rest == "" {
+		return ""
+	}
+	if rest[0] == '"' || rest[0] == '\'' {
+		q := rest[0]
+		if end := strings.IndexByte(rest[1:], q); end >= 0 {
+			return rest[1 : 1+end]
+		}
+	}
+	if end := strings.IndexAny(rest, " \t"); end >= 0 {
+		return rest[:end]
+	}
+	return rest
+}

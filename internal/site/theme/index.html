@@ -1,0 +1,12 @@
+{{template "header" .}}
+{{if .Title}}
+<h1>{{.Title}}</h1>
+{{else}}
+<section class="intro">
+  <h1>{{.Site.Title}}</h1>
+  {{if .Site.Description}}<p>{{.Site.Description}}</p>{{end}}
+</section>
+{{end}}
+{{template "postlist" .}}
+{{template "pagination" .}}
+{{template "footer" .}}

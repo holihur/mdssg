@@ -1,0 +1,17 @@
+{{template "header" .}}
+<h1>Archive</h1>
+{{if .Years}}
+{{range .Years}}
+<section class="archive-year">
+  <h2>{{if .Year}}{{.Year}}{{else}}Undated{{end}}</h2>
+  <ul>
+  {{range .Posts}}
+    <li><a href="{{.URL}}">{{.Title}}</a>{{if .DateDisplay}}<time datetime="{{.DateISO}}">{{.DateDisplay}}</time>{{end}}</li>
+  {{end}}
+  </ul>
+</section>
+{{end}}
+{{else}}
+<p class="empty">No posts yet.</p>
+{{end}}
+{{template "footer" .}}

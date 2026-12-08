@@ -1,0 +1,190 @@
+package mermaid
+
+import (
+	"fmt"
+	"strings"
+)
+
+// parseState handles stateDiagram and stateDiagram-v2 using the same Dagre
+// layout and scene primitives as flowcharts.
+func parseState(src string) (*Scene, error) {
+	p := &flowParser{
+		nodes:       make(map[string]*flowNode),
+		clusterByID: make(map[string]*flowCluster),
+		classDefs:   make(map[string]flowStyle),
+		nodeStyles:  make(map[string]flowStyle),
+		linkStyles:  make(map[int]flowStyle),
+	}
+	direction := "TB"
+	var stack []*flowCluster
+
+	for lineNo, raw := range strings.Split(src, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "%%") {
+			continue
+		}
+		lower := strings.ToLower(line)
+		if strings.HasPrefix(lower, "statediagram") {
+			continue
+		}
+		if strings.HasPrefix(lower, "direction ") {
+			direction = strings.TrimSpace(line[len("direction "):])
+			continue
+		}
+		if strings.HasPrefix(lower, "note ") || strings.HasPrefix(lower, "classdef ") ||
+			strings.HasPrefix(lower, "class ") || strings.HasPrefix(lower, "style ") ||
+			strings.HasPrefix(lower, "hide ") || strings.HasPrefix(lower, "scale ") {
+			continue
+		}
+		if line == "}" {
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "state ") {
+			body := strings.TrimSpace(line[len("state "):])
+			composite := strings.HasSuffix(body, "{")
+			if composite {
+				body = strings.TrimSpace(strings.TrimSuffix(body, "{"))
+			}
+			id, label, st := parseStateDecl(body)
+			if id == "" {
+				return nil, diagnose("stateDiagram", lineNo+1, "state declaration has no id")
+			}
+			if st != "" {
+				if n := p.node(id); n != nil {
+					n.shape = shapeFromStateType(st)
+				}
+				continue
+			}
+			if composite {
+				c := &flowCluster{id: "__sg_" + id, title: label}
+				if len(stack) > 0 {
+					c.parent = stack[len(stack)-1].id
+				}
+				c.node = &flowNode{id: c.id, label: c.title, shape: shapeState, cluster: c, parent: c.parent, order: len(p.order)}
+				p.clusters = append(p.clusters, c)
+				p.clusterByID[id] = c
+				p.clusterByID[c.id] = c
+				p.nodes[c.id] = c.node
+				p.order = append(p.order, c.node)
+				stack = append(stack, c)
+				continue
+			}
+			n := p.node(id)
+			n.label = label
+			n.shape = shapeState
+			if len(stack) > 0 {
+				n.parent = stack[len(stack)-1].id
+			}
+			continue
+		}
+		if idx := strings.Index(line, "-->"); idx >= 0 {
+			left := strings.TrimSpace(line[:idx])
+			right := strings.TrimSpace(line[idx+3:])
+			if left == "" || right == "" {
+				return nil, diagnose("stateDiagram", lineNo+1, "transition is missing a source or target")
+			}
+			label := ""
+			if colon := strings.IndexByte(right, ':'); colon >= 0 {
+				label = strings.TrimSpace(right[colon+1:])
+				right = strings.TrimSpace(right[:colon])
+			}
+			var from, to *flowNode
+			if left == "[*]" {
+				from = p.node("__start")
+				from.shape = shapeStart
+				from.label = ""
+			} else if left == "" {
+				return nil, diagnose("stateDiagram", lineNo+1, "transition is missing a source")
+			} else {
+				from = p.node(unquote(left))
+				from.shape = shapeState
+			}
+			if right == "[*]" {
+				to = p.node("__end")
+				to.shape = shapeEnd
+				to.label = ""
+			} else if right == "" {
+				return nil, diagnose("stateDiagram", lineNo+1, "transition is missing a target")
+			} else {
+				to = p.node(unquote(right))
+				to.shape = shapeState
+			}
+			if len(stack) > 0 {
+				if from.parent == "" {
+					from.parent = stack[len(stack)-1].id
+				}
+				if to.parent == "" {
+					to.parent = stack[len(stack)-1].id
+				}
+			}
+			p.edges = append(p.edges, &flowEdge{from: from, to: to, label: label, arrow: true})
+			continue
+		}
+		if !strings.HasPrefix(lower, "state ") {
+			n := p.node(unquote(line))
+			n.shape = shapeState
+		}
+	}
+	if len(p.order) == 0 {
+		return nil, fmt.Errorf("empty state diagram")
+	}
+	p.measure()
+	for _, n := range p.order {
+		if n.shape == shapeState {
+			n.w = maxFloat(50, flowTextWidth(n.label, 16)+20)
+			n.h = maxFloat(40, float64(len(n.lines))*24+16)
+		}
+	}
+	scene := p.layout(direction)
+	scene.fit()
+	scene.Translate(4.7, 0)
+	if scene.Width < 105.4 {
+		scene.Width = 105.4
+	}
+	return scene, nil
+}
+
+func parseStateDecl(body string) (id, label, typ string) {
+	body = strings.TrimSpace(body)
+	if strings.HasPrefix(body, `"`) {
+		if end := strings.Index(body[1:], `"`); end >= 0 {
+			label = body[1 : 1+end]
+			rest := strings.TrimSpace(body[end+2:])
+			if strings.HasPrefix(strings.ToLower(rest), "as ") {
+				rest = strings.TrimSpace(rest[3:])
+			}
+			id = strings.Fields(rest)[0]
+			return id, label, ""
+		}
+	}
+	if idx := strings.Index(body, "<<"); idx >= 0 {
+		if end := strings.Index(body[idx+2:], ">>"); end >= 0 {
+			typ = strings.TrimSpace(body[idx+2 : idx+2+end])
+			body = strings.TrimSpace(body[:idx])
+		}
+	}
+	fields := strings.Fields(body)
+	if len(fields) == 0 {
+		return "", "", typ
+	}
+	return fields[0], unquote(body), typ
+}
+
+func shapeFromStateType(typ string) nodeShape {
+	switch strings.ToLower(typ) {
+	case "fork":
+		return shapeFork
+	case "join":
+		return shapeJoin
+	case "choice":
+		return shapeChoice
+	case "end":
+		return shapeEnd
+	case "start":
+		return shapeStart
+	}
+	return shapeState
+}

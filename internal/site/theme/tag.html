@@ -1,0 +1,5 @@
+{{template "header" .}}
+<h1>Tag: {{.Tag.Name}}</h1>
+<p class="meta">{{.Tag.Count}} post{{if ne .Tag.Count 1}}s{{end}}</p>
+{{template "postlist" .}}
+{{template "footer" .}}

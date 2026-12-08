@@ -1,0 +1,236 @@
+{{define "header"}}<!DOCTYPE html>
+<html lang="{{.Site.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Title}}{{.Title}} · {{end}}{{.Site.Title}}</title>
+<meta name="description" content="{{if .Description}}{{.Description}}{{else}}{{.Site.Description}}{{end}}">
+{{if .Site.Author}}<meta name="author" content="{{.Site.Author}}">{{end}}
+{{if .Site.BaseURL}}<link rel="canonical" href="{{.Site.BaseURL}}{{.CanonicalPath}}">{{end}}
+<link rel="alternate" type="application/rss+xml" title="{{.Site.Title}}" href="{{if .Site.BaseURL}}{{.Site.BaseURL}}{{end}}/feed.xml">
+{{with .Post}}{{if .MarkdownURL}}<link rel="alternate" type="text/markdown" href="{{.MarkdownURL}}">{{end}}{{end}}
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<script>(function(){var d=document.documentElement;d.classList.add("js");try{var t=localStorage.getItem("mdssg-theme");if(t==="light"||t==="dark")d.dataset.theme=t}catch(e){}})();</script>
+<link rel="stylesheet" href="/static/style.css{{if .Site.AssetVersion}}?v={{.Site.AssetVersion}}{{end}}">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/">{{.Site.Title}}</a>
+  <nav aria-label="Main">
+    <a href="/">Home</a>
+    <a href="/posts/">Posts</a>
+    {{if .Site.HasChangelog}}<a href="/changelog/">Changelog</a>{{end}}
+    <a href="/archive/">Archive</a>
+    <a href="/tags/">Tags</a>
+  </nav>
+</header>
+<main class="container{{if .BodyClass}} {{.BodyClass}}{{end}}">
+{{if .Site.Header}}<div class="site-header-content">{{.Site.Header}}</div>{{end}}
+{{end}}
+
+{{define "footer"}}
+{{if .Site.Footer}}<div class="site-footer-content">{{.Site.Footer}}</div>{{end}}
+</main>
+<footer class="site-footer">
+  <p>{{if .Site.Author}}© {{.Year}} {{.Site.Author}} · {{end}}Built with <span class="mono">Mdssg</span></p>
+  <div class="theme-switch" role="group" aria-label="Color theme">
+    <button type="button" data-theme-value="auto" aria-pressed="true">Auto</button>
+    <button type="button" data-theme-value="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-value="dark" aria-pressed="false">Dark</button>
+  </div>
+</footer>
+<script>
+(function () {
+  var blocks = document.querySelectorAll("main pre:not(.mermaid)");
+  if (!blocks.length) return;
+
+  function fallbackCopy(text) {
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "-1000px";
+      area.style.opacity = "0";
+      area.style.fontSize = "16px";
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {}
+      document.body.removeChild(area);
+      if (ok) resolve();
+      else reject(new Error("copy failed"));
+    });
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(function () {
+        return fallbackCopy(text);
+      });
+    }
+    return fallbackCopy(text);
+  }
+
+  Array.prototype.forEach.call(blocks, function (pre) {
+    if (pre.parentNode && pre.parentNode.classList.contains("code-block")) return;
+
+    var wrapper = document.createElement("div");
+    wrapper.className = "code-block";
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.appendChild(pre);
+
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy-code";
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", "Copy code to clipboard");
+    wrapper.appendChild(button);
+
+    var timer = null;
+    button.addEventListener("click", function () {
+      var code = pre.querySelector("code");
+      var text = (code || pre).textContent.replace(/\n$/, "");
+      copyText(text).then(function () {
+        button.textContent = "Copied";
+        button.classList.add("copied");
+      }, function () {
+        button.textContent = "Failed";
+      }).then(function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          button.textContent = "Copy";
+          button.classList.remove("copied");
+        }, 1600);
+      });
+    });
+  });
+})();
+</script>
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = "mdssg-theme";
+  var buttons = document.querySelectorAll("[data-theme-value]");
+
+  function stored() {
+    try {
+      var v = localStorage.getItem(key);
+      return v === "light" || v === "dark" ? v : "auto";
+    } catch (e) {
+      return "auto";
+    }
+  }
+
+  function apply(v) {
+    if (v === "light" || v === "dark") {
+      root.dataset.theme = v;
+    } else {
+      delete root.dataset.theme;
+    }
+    try {
+      if (v === "auto") {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, v);
+      }
+    } catch (e) {}
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].getAttribute("data-theme-value") === v;
+      buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+      buttons[i].classList.toggle("active", on);
+    }
+    document.dispatchEvent(new CustomEvent("mdssg:theme", { detail: v }));
+  }
+
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].addEventListener("click", function () {
+      apply(this.getAttribute("data-theme-value"));
+    });
+  }
+  apply(stored());
+})();
+</script>
+<script>
+(function () {
+  var tocs = document.querySelectorAll("details.toc");
+  if (!tocs.length) return;
+  var saved = null;
+  try {
+    saved = localStorage.getItem("toc-open");
+  } catch (e) {}
+  var desktop = window.matchMedia("(min-width: 1100px)");
+  var lastApplied = null;
+
+  function apply() {
+    var open = saved === null ? desktop.matches : saved === "1";
+    lastApplied = open;
+    tocs.forEach(function (toc) {
+      toc.open = open;
+    });
+  }
+
+  tocs.forEach(function (toc) {
+    toc.addEventListener("toggle", function () {
+      if (this.open === lastApplied) return;
+      lastApplied = this.open;
+      saved = this.open ? "1" : "0";
+      try {
+        localStorage.setItem("toc-open", saved);
+      } catch (e) {}
+    });
+  });
+
+  apply();
+  if (desktop.addEventListener) {
+    desktop.addEventListener("change", apply);
+  } else if (desktop.addListener) {
+    desktop.addListener(apply);
+  }
+})();
+</script>
+
+</body>
+</html>
+{{end}}
+
+{{define "postlist"}}
+{{if .Posts}}
+<ul class="post-list">
+{{range .Posts}}
+  <li class="post-item">
+    <h2><a href="{{.URL}}">{{.Title}}</a></h2>
+    <p class="meta">
+      {{if .DateDisplay}}<time datetime="{{.DateISO}}">{{.DateDisplay}}</time>{{end}}
+      {{range .Tags}}<a class="tag" href="{{.URL}}">{{.Name}}</a>{{end}}
+    </p>
+    {{if .Summary}}<p class="summary">{{.Summary}}</p>{{end}}
+  </li>
+{{end}}
+</ul>
+{{else}}
+<p class="empty">Nothing here yet.</p>
+{{end}}
+{{end}}
+
+{{define "pagination"}}
+{{if or .Pagination.HasPrev .Pagination.HasNext}}
+<nav class="pagination" aria-label="Pagination">
+  {{if .Pagination.HasPrev}}<a href="{{.Pagination.PrevURL}}">← Newer</a>{{else}}<span></span>{{end}}
+  <span>Page {{.Pagination.Page}} / {{.Pagination.TotalPages}}</span>
+  {{if .Pagination.HasNext}}<a href="{{.Pagination.NextURL}}">Older →</a>{{else}}<span></span>{{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "toc"}}
+<ul class="toc-list">
+{{range .}}
+  <li><a href="#{{.ID}}">{{.Text}}</a>
+  {{if .Children}}{{template "toc" .Children}}{{end}}
+  </li>
+{{end}}
+</ul>
+{{end}}
