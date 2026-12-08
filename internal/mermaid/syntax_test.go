@@ -390,3 +390,146 @@ Milestone :milestone, m1, 2014-01-25, 0d
 		t.Fatalf("gantt tasks = %d, want 4", len(scene.Nodes))
 	}
 }
+
+func TestAccessibilityDirectivesNotRenderedAsNodes(t *testing.T) {
+	scene := mustRender(t, `classDiagram
+accTitle: My Class Diagram
+accDescr: My Class Diagram Description
+Vehicle <|-- Car
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "accTitle") || strings.Contains(labels, "accDescr") {
+		t.Fatalf("accessibility directives leaked: %s", labels)
+	}
+	if scene.Title != "My Class Diagram" || scene.Description != "My Class Diagram Description" {
+		t.Fatalf("accessibility metadata not extracted: %q / %q", scene.Title, scene.Description)
+	}
+	if len(scene.Nodes) != 2 {
+		t.Fatalf("class nodes = %d, want 2", len(scene.Nodes))
+	}
+}
+
+func TestStyleClassTokensStripped(t *testing.T) {
+	classScene := mustRender(t, "classDiagram\nAnimal:::pink <|-- Mineral\n")
+	if strings.Contains(sceneLabels(classScene), ":::") {
+		t.Fatalf("class style leaked: %s", sceneLabels(classScene))
+	}
+	stateScene := mustRender(t, "stateDiagram\n[*] --> Still:::notMoving\nStill --> Crash:::badBadEvent\n")
+	if strings.Contains(sceneLabels(stateScene), ":::") {
+		t.Fatalf("state style leaked: %s", sceneLabels(stateScene))
+	}
+	erScene := mustRender(t, "erDiagram\nCAR:::someclass ||--o{ PERSON:::foo : has\n")
+	if strings.Contains(sceneLabels(erScene), ":::") {
+		t.Fatalf("ER style leaked: %s", sceneLabels(erScene))
+	}
+}
+
+func TestKanbanIndentationAndMetadata(t *testing.T) {
+	scene := mustRender(t, `kanban
+  id1[Todo]
+    id2[Create JISON]
+    id3[Update DB function]
+  id7[In progress]
+    id8[Design grammar]
+  id2@{
+    assigned: knsv
+    priority: high
+  }
+  style n1 stroke:#AA00FF
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Todo", "Create JISON", "Update DB function", "In progress", "Design grammar"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing kanban label %q in %s", want, labels)
+		}
+	}
+	for _, bad := range []string{"id1[Todo]", "id2@{", "assigned:", "style n1"} {
+		if strings.Contains(labels, bad) {
+			t.Errorf("kanban syntax leaked %q: %s", bad, labels)
+		}
+	}
+	if len(scene.Nodes) != 5 {
+		t.Fatalf("kanban semantic nodes = %d, want 7", len(scene.Nodes))
+	}
+}
+
+func TestCynefinTransitions(t *testing.T) {
+	scene := mustRender(t, `cynefin-beta
+complex
+  "Market research"
+complicated
+  "Competitive analysis"
+complex --> complicated : "Pattern identified"
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "complex -->") {
+		t.Fatalf("cynefin transition leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "Pattern identified") {
+		t.Fatalf("cynefin label missing: %s", labels)
+	}
+	if len(scene.Edges) != 1 {
+		t.Fatalf("cynefin edges = %d, want 1", len(scene.Edges))
+	}
+}
+
+func TestEventModelingChain(t *testing.T) {
+	scene := mustRender(t, `eventmodeling
+rf 02 evt CartCreated
+tf 01 rmo CartUI ->> 02
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "->>") {
+		t.Fatalf("eventmodeling chain leaked: %s", labels)
+	}
+	if len(scene.Edges) != 2 {
+		t.Fatalf("eventmodeling edges = %d, want 2", len(scene.Edges))
+	}
+}
+
+func TestBlockCompositeShapes(t *testing.T) {
+	scene := mustRender(t, `block
+  Start(("Start")) space:2
+  Decision{{"Make Decision"}} right<["Yes"]>(right) Process1["Process A"]
+  r3<["Done"]>(down) End(("End"))
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Start", "Make Decision", "Process A", "End"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing block label %q in %s", want, labels)
+		}
+	}
+	for _, bad := range []string{"{{", "Process1[", "space"} {
+		if strings.Contains(labels, bad) {
+			t.Errorf("block syntax leaked %q: %s", bad, labels)
+		}
+	}
+}
+
+func TestMindmapStyleLineSkipped(t *testing.T) {
+	scene := mustRender(t, "mindmap\n Root\n  A[A]\n  :::urgent large\n  B\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, ":::") || strings.Contains(labels, "urgent") {
+		t.Fatalf("mindmap style leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "A") || !strings.Contains(labels, "B") {
+		t.Fatalf("mindmap nodes missing: %s", labels)
+	}
+}
+
+func TestQuadrantAxisEndpoints(t *testing.T) {
+	scene := mustRender(t, `quadrantChart
+x-axis Low Reach --> High Reach
+y-axis Low Engagement --> High Engagement
+Campaign A: [0.3, 0.6]
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Low Reach", "High Reach", "Low Engagement", "High Engagement", "Campaign A"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing quadrant label %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, "-->") {
+		t.Fatalf("quadrant axis arrow leaked: %s", labels)
+	}
+}

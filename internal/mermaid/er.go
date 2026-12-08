@@ -63,18 +63,19 @@ func parseER(src string) (*Scene, error) {
 		}
 		if idx < 0 {
 			if !strings.ContainsAny(line, "{}") {
-				n := p.node(unquote(line))
+				name := stripStyleClass(unquote(line))
+				n := p.node(name)
 				n.shape = shapeEntity
-				n.label = unquote(line)
+				n.label = name
 			}
 			continue
 		}
-		left := strings.TrimSpace(line[:idx])
-		right := strings.TrimSpace(line[idx+len(op):])
+		left := stripStyleClass(strings.TrimSpace(line[:idx]))
+		right := stripStyleClass(strings.TrimSpace(line[idx+len(op):]))
 		label := ""
 		if colon := findRelationColon(right); colon >= 0 {
-			label = strings.TrimSpace(right[colon+1:])
-			right = strings.TrimSpace(right[:colon])
+			label = stripStyleClass(strings.TrimSpace(right[colon+1:]))
+			right = stripStyleClass(strings.TrimSpace(right[:colon]))
 		}
 		leftCard, leftName := splitERCard(left, true)
 		rightCard, rightName := splitERCard(right, false)
@@ -98,7 +99,7 @@ func parseER(src string) (*Scene, error) {
 }
 
 func parseEntityName(raw string) (string, string) {
-	raw = strings.TrimSpace(raw)
+	raw = stripStyleClass(strings.TrimSpace(raw))
 	if open := strings.IndexByte(raw, '['); open >= 0 {
 		id := strings.TrimSpace(raw[:open])
 		label := strings.TrimSpace(strings.TrimSuffix(raw[open+1:], "]"))

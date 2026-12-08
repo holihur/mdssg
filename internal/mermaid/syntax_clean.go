@@ -1,0 +1,62 @@
+package mermaid
+
+import "strings"
+
+// stripAccessibility removes Mermaid accessibility directives while keeping
+// line numbering stable. It also extracts their values for the scene title /
+// description so all diagram parsers see the same cleaned body.
+func stripAccessibility(src string) (string, string, string) {
+	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
+	title, descr := "", ""
+	inDescr := false
+	var descrText []string
+	for i, raw := range lines {
+		line := strings.TrimSpace(raw)
+		lower := strings.ToLower(line)
+		if inDescr {
+			lines[i] = ""
+			if line == "}" {
+				inDescr = false
+				if descr == "" {
+					descr = strings.Join(descrText, " ")
+				}
+			} else {
+				descrText = append(descrText, line)
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "acctitle") {
+			lines[i] = ""
+			if _, v, ok := strings.Cut(line, ":"); ok {
+				title = unquote(strings.TrimSpace(v))
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "accdescr") {
+			lines[i] = ""
+			if _, v, ok := strings.Cut(line, ":"); ok && !strings.Contains(v, "{") {
+				descr = unquote(strings.TrimSpace(v))
+			}
+			if strings.Contains(line, "{") {
+				inDescr = true
+			}
+		}
+	}
+	return strings.Join(lines, "\n"), title, descr
+}
+
+// stripStyleClass removes Mermaid's trailing `:::className` node style token.
+func stripStyleClass(s string) string {
+	for {
+		i := strings.Index(s, ":::")
+		if i < 0 {
+			break
+		}
+		j := i + 3
+		for j < len(s) && s[j] != ' ' && s[j] != '\t' && s[j] != ',' {
+			j++
+		}
+		s = strings.TrimSpace(s[:i] + " " + s[j:])
+	}
+	return strings.TrimSpace(s)
+}

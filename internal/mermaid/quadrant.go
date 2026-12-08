@@ -8,7 +8,7 @@ import (
 
 func parseQuadrant(src string) (*Scene, error) {
 	title := ""
-	xLabel, yLabel := "Low", "High"
+	xLow, xHigh, yLow, yHigh := "Low", "High", "Low", "High"
 	quads := [4]string{}
 	type point struct {
 		name string
@@ -27,9 +27,9 @@ func parseQuadrant(src string) (*Scene, error) {
 		case strings.HasPrefix(lower, "title "):
 			title = strings.TrimSpace(line[6:])
 		case strings.HasPrefix(lower, "x-axis "):
-			xLabel = strings.TrimSpace(line[7:])
+			xLow, xHigh = splitAxis(line[7:], "Low", "High")
 		case strings.HasPrefix(lower, "y-axis "):
-			yLabel = strings.TrimSpace(line[7:])
+			yLow, yHigh = splitAxis(line[7:], "Low", "High")
 		case strings.HasPrefix(lower, "quadrant-"):
 			rest := strings.TrimSpace(line[len("quadrant-"):])
 			fields := strings.Fields(rest)
@@ -71,8 +71,10 @@ func parseQuadrant(src string) (*Scene, error) {
 		}
 		scene.addText(Text{X: labels[i].x, Y: labels[i].y, Content: q, Size: 11, Anchor: anchors[i], Color: ColorMuted})
 	}
-	scene.addText(Text{X: left + size/2, Y: bottom + 20, Content: xLabel, Size: 11, Anchor: AnchorMiddle, Color: ColorMuted})
-	scene.addText(Text{X: left - 12, Y: top + size/2, Content: yLabel, Size: 11, Anchor: AnchorMiddle, Color: ColorMuted, Rotate: -90})
+	scene.addText(Text{X: left + 6, Y: bottom + 20, Content: xLow, Size: 10, Anchor: AnchorStart, Color: ColorMuted})
+	scene.addText(Text{X: right - 6, Y: bottom + 20, Content: xHigh, Size: 10, Anchor: AnchorEnd, Color: ColorMuted})
+	scene.addText(Text{X: left - 12, Y: bottom - 6, Content: yLow, Size: 10, Anchor: AnchorEnd, Color: ColorMuted, Rotate: -90})
+	scene.addText(Text{X: left - 12, Y: top + 6, Content: yHigh, Size: 10, Anchor: AnchorStart, Color: ColorMuted, Rotate: -90})
 	for _, p := range points {
 		px := left + p.x*size
 		py := bottom - p.y*size
@@ -85,14 +87,28 @@ func parseQuadrant(src string) (*Scene, error) {
 	return scene, nil
 }
 
+func splitAxis(body, lowDefault, highDefault string) (string, string) {
+	body = strings.TrimSpace(body)
+	if idx := strings.Index(body, "-->"); idx >= 0 {
+		low := strings.TrimSpace(body[:idx])
+		high := strings.TrimSpace(body[idx+3:])
+		return unquote(low), unquote(high)
+	}
+	return lowDefault, highDefault
+}
+
 func parseQuadrantPoint(line string) (string, float64, float64, bool) {
 	name := ""
 	body := line
 	if idx := strings.IndexByte(line, ':'); idx >= 0 {
-		name = strings.TrimSpace(line[:idx])
+		name = stripStyleClass(strings.TrimSpace(line[:idx]))
 		body = strings.TrimSpace(line[idx+1:])
 	}
-	body = strings.Trim(body, "[]")
+	if open := strings.IndexByte(body, '['); open >= 0 {
+		if close := strings.IndexByte(body[open:], ']'); close >= 0 {
+			body = body[open+1 : open+close]
+		}
+	}
 	parts := strings.Split(body, ",")
 	if len(parts) != 2 {
 		return "", 0, 0, false

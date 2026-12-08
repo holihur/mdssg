@@ -101,7 +101,7 @@ func parseBlock(src string) (*Scene, error) {
 			return nil, diagnose("block", i+1, "invalid block statement %q", line)
 		}
 		for _, ref := range refs {
-			if strings.HasPrefix(strings.ToLower(ref), "space:") || strings.HasPrefix(strings.ToLower(ref), "space ") {
+			if strings.ToLower(ref) == "space" || strings.HasPrefix(strings.ToLower(ref), "space:") || strings.HasPrefix(strings.ToLower(ref), "space ") {
 				continue
 			}
 			id := blockRefID(ref)
@@ -240,7 +240,7 @@ func blockRefID(tok string) string {
 		}
 	}
 	for i, r := range tok {
-		if strings.ContainsRune("[(<:;", r) {
+		if strings.ContainsRune("[(<{:;", r) {
 			if i == 0 {
 				return ""
 			}

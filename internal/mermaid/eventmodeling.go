@@ -7,6 +7,7 @@ import (
 type emFrame struct {
 	id, kind, label, dataRef string
 	fields                   []string
+	chain                    []string
 }
 
 func parseEventModeling(src string) (*Scene, error) {
@@ -49,6 +50,16 @@ func parseEventModeling(src string) (*Scene, error) {
 				if close := strings.Index(f.label[open:], "]]"); close >= 0 {
 					f.dataRef = f.label[open+2 : open+close]
 					f.label = strings.TrimSpace(f.label[:open] + f.label[open+close+2:])
+				}
+			}
+			if idx := strings.Index(f.label, "->>"); idx >= 0 {
+				chain := strings.Split(f.label[idx+3:], "->>")
+				f.label = strings.TrimSpace(f.label[:idx])
+				for _, c := range chain {
+					c = strings.TrimSpace(c)
+					if c != "" {
+						f.chain = append(f.chain, c)
+					}
 				}
 			}
 			// `ui CartUI`, `command AddItem`, `event ItemAdded` retain kind.
@@ -99,6 +110,24 @@ func parseEventModeling(src string) (*Scene, error) {
 			scene.addLine(Line{X1: px + w, Y1: py + h/2, X2: x, Y2: y + h/2, Stroke: ColorAccent, Width: 1.5})
 			scene.addPolygon(arrowPolygon(Point{X: x, Y: y + h/2}, Point{X: px + w, Y: y + h/2}, 8))
 			scene.Edges = append(scene.Edges, SceneEdge{From: "em-" + frames[i-1].id, To: id})
+		}
+	}
+	index := map[string]int{}
+	for i, f := range frames {
+		index[f.id] = i
+	}
+	for i, f := range frames {
+		for _, target := range f.chain {
+			j, ok := index[target]
+			if !ok || j == i {
+				continue
+			}
+			x1 := margin + float64(i%4)*(w+gap) + w
+			y1 := margin + float64(i/4)*(h+rowGap) + h/2
+			x2 := margin + float64(j%4)*(w+gap)
+			y2 := margin + float64(j/4)*(h+rowGap) + h/2
+			scene.addLine(Line{X1: x1, Y1: y1, X2: x2, Y2: y2, Stroke: ColorAccent, Width: 1, Dash: []float64{4, 3}})
+			scene.Edges = append(scene.Edges, SceneEdge{From: "em-" + f.id, To: "em-" + frames[j].id})
 		}
 	}
 	scene.Width = margin*2 + 4*w + 3*gap

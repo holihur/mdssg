@@ -131,8 +131,8 @@ func parseClass(src string) (*Scene, error) {
 				return nil, diagnose("classDiagram", i+1, "relation is missing a class")
 			}
 			p.rels = append(p.rels, classRelation{
-				from: p.class(fromName), to: p.class(toName), op: op,
-				label: label, cardFrom: cardFrom, cardTo: cardTo,
+				from: p.class(stripStyleClass(fromName)), to: p.class(stripStyleClass(toName)), op: op,
+				label: stripStyleClass(label), cardFrom: cardFrom, cardTo: cardTo,
 			})
 		}
 	}
@@ -146,7 +146,7 @@ func parseClass(src string) (*Scene, error) {
 }
 
 func (p *classParser) class(name string) *classInfo {
-	name = unquote(strings.TrimSpace(name))
+	name = stripStyleClass(unquote(strings.TrimSpace(name)))
 	if c, ok := p.classes[name]; ok {
 		return c
 	}

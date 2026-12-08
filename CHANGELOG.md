@@ -17,6 +17,7 @@ Mdssg 的所有重要变更都记录在这里。
 - 代码复制：代码块右上角提供 Copy 按钮，复制纯文本并兼容旧浏览器
 - Mermaid 图表：Go 构建期渲染冻结 11.17.2 语料的 30+ 图表类型为内联 SVG 与 PDF 矢量图，无 JS、无 CDN；官方语料 1665/1665
 - Mermaid 兼容性：`mermaidcompat` 解析门禁 + `mermaidparity` 官方参考拓扑/几何报告（节点/边/标签/连接关系，flowchart/class/ER 连通性，Dagre 类型 5% 目标）
+- Mermaid 语法净化：`accTitle`/`accDescr` 不再生成节点，`:::class` 样式从 class/state/ER/requirement/mindmap 标签移除，kanban 按缩进区分列/卡片，cynefin/eventmodeling 连接与 quadrant 轴端点、block 复合形状/多引用均进入场景模型
 - Mermaid 语义修复：block 宽标签/嵌套、treemap 层级、C4 标签/边界、requirement 字段、venn union、mindmap 根标签、railroad/ZenUML 结构
 - Mermaid 诊断：非法 transition/edge/relation/class 返回带类型/行号/原因的 `DiagnosticError`，不再触发空节点递归
 - 响应式布局：流式字号、代码/表格/图表横向滚动、触控友好的主题切换

@@ -28,9 +28,10 @@ func parseRequirement(src string) (*Scene, error) {
 			if name == "" {
 				return nil, diagnose("requirement", i+1, "declaration has no name")
 			}
-			n := p.node(unquote(name))
+			name = stripStyleClass(unquote(name))
+			n := p.node(name)
 			n.shape = shapeEntity
-			n.label = unquote(name)
+			n.label = name
 			for i+1 < len(lines) {
 				i++
 				attr := strings.TrimSpace(lines[i])

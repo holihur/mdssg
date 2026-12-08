@@ -81,15 +81,15 @@ func parseState(src string) (*Scene, error) {
 			continue
 		}
 		if idx := strings.Index(line, "-->"); idx >= 0 {
-			left := strings.TrimSpace(line[:idx])
-			right := strings.TrimSpace(line[idx+3:])
+			left := stripStyleClass(strings.TrimSpace(line[:idx]))
+			right := stripStyleClass(strings.TrimSpace(line[idx+3:]))
 			if left == "" || right == "" {
 				return nil, diagnose("stateDiagram", lineNo+1, "transition is missing a source or target")
 			}
 			label := ""
 			if colon := strings.IndexByte(right, ':'); colon >= 0 {
-				label = strings.TrimSpace(right[colon+1:])
-				right = strings.TrimSpace(right[:colon])
+				label = stripStyleClass(strings.TrimSpace(right[colon+1:]))
+				right = stripStyleClass(strings.TrimSpace(right[:colon]))
 			}
 			var from, to *flowNode
 			if left == "[*]" {
@@ -124,8 +124,10 @@ func parseState(src string) (*Scene, error) {
 			continue
 		}
 		if !strings.HasPrefix(lower, "state ") {
-			n := p.node(unquote(line))
+			name := stripStyleClass(unquote(line))
+			n := p.node(name)
 			n.shape = shapeState
+			n.label = name
 		}
 	}
 	if len(p.order) == 0 {

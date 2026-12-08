@@ -104,8 +104,8 @@ and labels), and **24/40 within 5%** geometry. Documented deviations:
   positions/sizes
 - non-Dagre diagram families (block, C4, railroad, wardley, journey, etc.)
   use structural/approximate layouts
-- complex block nesting/span columns, eventmodeling frame metadata and dense
-  gantt constraints are rendered structurally rather than pixel-identically
+- complex block nesting/spans, dense gantt constraints and some non-Dagre
+  metadata are rendered structurally rather than pixel-identically
 - official icon packs, HTML label layout and ELK-specific geometry are
   approximated (icons static/vendored; HTML degrades to text in PDF; ELK uses
   Dagre)

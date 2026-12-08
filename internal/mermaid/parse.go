@@ -16,6 +16,13 @@ func Render(src string) (scene *Scene, err error) {
 		}
 	}()
 	pre, body := parsePreamble(strings.ReplaceAll(src, "\r\n", "\n"))
+	body, accTitle, accDescr := stripAccessibility(body)
+	if pre.Title == "" {
+		pre.Title = accTitle
+	}
+	if pre.Description == "" {
+		pre.Description = accDescr
+	}
 	lines := strings.Split(body, "\n")
 	header := ""
 	for _, raw := range lines {

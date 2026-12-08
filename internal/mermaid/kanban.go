@@ -9,26 +9,46 @@ type kanbanColumn struct {
 
 func parseKanban(src string) (*Scene, error) {
 	var cols []kanbanColumn
+	columnIndent := -1
+	inMeta := false
 	for _, raw := range strings.Split(src, "\n") {
 		line := strings.TrimRight(raw, " \t")
 		trim := strings.TrimSpace(line)
 		if trim == "" || strings.HasPrefix(trim, "%%") {
 			continue
 		}
-		if strings.HasPrefix(strings.ToLower(trim), "kanban") {
+		lower := strings.ToLower(trim)
+		if strings.HasPrefix(lower, "kanban") {
 			continue
 		}
-		if strings.HasPrefix(trim, "[") && strings.HasSuffix(trim, "]") {
-			if len(cols) > 0 {
-				cols[len(cols)-1].cards = append(cols[len(cols)-1].cards, strings.TrimSpace(trim[1:len(trim)-1]))
+		if inMeta {
+			if trim == "}" {
+				inMeta = false
 			}
 			continue
 		}
-		name := trim
-		if idx := strings.Index(name, "["); idx > 0 && !strings.HasSuffix(name, "]") {
-			name = strings.TrimSpace(name[:idx])
+		if strings.HasPrefix(lower, "style ") || strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "class ") {
+			continue
 		}
-		cols = append(cols, kanbanColumn{name: name})
+		if strings.Contains(trim, "@{") {
+			inMeta = true
+			if strings.HasSuffix(trim, "}") {
+				inMeta = false
+			}
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		label := kanbanLabel(trim)
+		if label == "" {
+			continue
+		}
+		isColumn := len(cols) == 0 || columnIndent < 0 || indent <= columnIndent
+		if isColumn {
+			cols = append(cols, kanbanColumn{name: label})
+			columnIndent = indent
+		} else if len(cols) > 0 {
+			cols[len(cols)-1].cards = append(cols[len(cols)-1].cards, label)
+		}
 	}
 	if len(cols) == 0 {
 		return nil, errEmpty("kanban")
@@ -46,11 +66,14 @@ func parseKanban(src string) (*Scene, error) {
 		h := 44.0
 		scene.addRect(Rect{X: x, Y: y, W: colW, H: h, RX: 6, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
 		scene.addText(Text{X: x + 12, Y: y + 26, Content: col.name, Size: 13, Bold: true, Color: ColorText})
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: "kanban-col-" + sanitizeID(col.name), Label: col.name, X: x + colW/2, Y: y + h/2})
 		y += h + 10
 		for _, card := range col.cards {
 			ch := 44.0
 			scene.addRect(Rect{X: x, Y: y, W: colW, H: ch, RX: 5, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1})
 			scene.addText(Text{X: x + 12, Y: y + 26, Content: card, Size: 12, Color: ColorText})
+			scene.Nodes = append(scene.Nodes, SceneNode{ID: "kanban-card-" + sanitizeID(card), Label: card, X: x + colW/2, Y: y + ch/2})
+			scene.Edges = append(scene.Edges, SceneEdge{From: "kanban-col-" + sanitizeID(col.name), To: "kanban-card-" + sanitizeID(card)})
 			y += ch + 8
 		}
 		maxH = maxFloat(maxH, y)
@@ -59,4 +82,15 @@ func parseKanban(src string) (*Scene, error) {
 	scene.Height = maxH + margin
 	scene.fit()
 	return scene, nil
+}
+
+func kanbanLabel(s string) string {
+	s = strings.TrimSpace(s)
+	// id[label] / id[label]@{...}
+	if open := strings.IndexByte(s, '['); open > 0 || open == 0 {
+		if close := strings.LastIndexByte(s, ']'); close > open {
+			return strings.TrimSpace(s[open+1 : close])
+		}
+	}
+	return s
 }

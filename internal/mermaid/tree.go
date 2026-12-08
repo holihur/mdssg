@@ -107,7 +107,10 @@ func parseTree(src string) (*Scene, error) {
 			indent, label = splitTreeViewLine(raw)
 			label = cleanTreeViewLabel(label)
 		} else {
-			label = cleanTreeLabel(label)
+			if strings.HasPrefix(strings.TrimSpace(label), ":::") {
+				continue
+			}
+			label = stripStyleClass(cleanTreeLabel(label))
 		}
 		if label == "" {
 			continue
