@@ -27,5 +27,7 @@ Mdssg 的所有重要变更都记录在这里。
 - RSS 2.0、`sitemap.xml`、`robots.txt`
 - 开发服务器：文件监听自动重建、浏览器自动刷新
 - 增量构建：`build -incremental` 跳过未变化的页面、PDF 和静态资源，并清理过期输出；`serve` 默认增量重建
+- 并行渲染：`build -jobs N` 使用有界 worker pool 并行渲染页面，默认 `GOMAXPROCS`（最多 8），输出与串行构建一致
+- Mermaid 语义增强：block 多节点/columns、treeView 层级与元数据、packet 相对偏移、xychart 命名曲线、wardley evolve/note、eventmodeling data/帧连接、ishikawa 父子原因、gitGraph commit 标签、gantt until/after/milestone/excludes
 - 主题模板与静态资源可覆盖，静态资源构建时复制
 - 单二进制、零第三方 Go 依赖，工具链由 mise 固定

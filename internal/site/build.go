@@ -26,6 +26,8 @@ type BuildOptions struct {
 	// Incremental keeps unchanged outputs from the previous build, skips
 	// re-rendering them and removes outputs that are no longer generated.
 	Incremental bool
+	// Jobs bounds concurrent page rendering. Zero uses GOMAXPROCS (capped at 8).
+	Jobs int
 
 	// parseCache reuses parsed posts across builds in the same process. It is
 	// managed by the development server.
@@ -92,6 +94,9 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	}
 
 	b := newBuilder(cfg, opts.Incremental)
+	if opts.Jobs > 0 {
+		b.jobsLimit = opts.Jobs
+	}
 	b.tmplHash = tmplHash
 
 	out := b.out
@@ -363,7 +368,11 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		return nil, err
 	}
 
-	// Static assets are copied last so they can override generated files.
+	// Render all queued pages. Static assets are copied last so they can
+	// override generated files.
+	if err := b.flushJobs(); err != nil {
+		return nil, err
+	}
 	if err := b.copyStatic(); err != nil {
 		return nil, err
 	}

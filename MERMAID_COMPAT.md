@@ -86,6 +86,8 @@ Reference report command:
 
 ```bash
 go run ./cmd/mermaidparity -src diagram.mmd -ref diagram.svg -tol 0.05
+# Batch a directory of paired NAME.mmd / NAME.svg reference files:
+./tools/mermaid-parity.sh /tmp/parity-flowchart -tol 0.05
 ```
 
 Sampled official references (10 diagrams per type) currently report
@@ -102,6 +104,8 @@ and labels), and **24/40 within 5%** geometry. Documented deviations:
   positions/sizes
 - non-Dagre diagram families (block, C4, railroad, wardley, journey, etc.)
   use structural/approximate layouts
+- complex block nesting/span columns, eventmodeling frame metadata and dense
+  gantt constraints are rendered structurally rather than pixel-identically
 - official icon packs, HTML label layout and ELK-specific geometry are
   approximated (icons static/vendored; HTML degrades to text in PDF; ELK uses
   Dagre)

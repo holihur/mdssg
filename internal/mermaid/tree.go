@@ -1,6 +1,7 @@
 package mermaid
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -10,6 +11,47 @@ type treeNode struct {
 	children []*treeNode
 	x, y     float64
 	w, h     float64
+}
+
+func splitTreeViewLine(raw string) (int, string) {
+	line := strings.TrimRight(raw, "\r")
+	for _, marker := range []string{"├──", "└──", "├─", "└─"} {
+		if idx := strings.Index(line, marker); idx >= 0 {
+			prefix := line[:idx]
+			return strings.Count(prefix, "│"), strings.TrimSpace(line[idx+len(marker):])
+		}
+	}
+	return len(line) - len(strings.TrimLeft(line, " \t")), strings.TrimSpace(line)
+}
+
+func cleanTreeViewLabel(s string) string {
+	s = strings.TrimSpace(s)
+	if idx := strings.Index(s, "##"); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	for {
+		idx := strings.Index(s, ":::")
+		if idx < 0 {
+			break
+		}
+		end := idx + 3
+		for end < len(s) && s[end] != ' ' && s[end] != '\t' {
+			end++
+		}
+		s = strings.TrimSpace(s[:idx] + " " + s[end:])
+	}
+	for {
+		idx := strings.Index(s, "icon(")
+		if idx < 0 {
+			break
+		}
+		end := strings.IndexByte(s[idx:], ')')
+		if end < 0 {
+			break
+		}
+		s = strings.TrimSpace(s[:idx] + " " + s[idx+end+1:])
+	}
+	return strings.TrimSpace(s)
 }
 
 func cleanTreeLabel(s string) string {
@@ -49,6 +91,7 @@ func cleanTreeLabel(s string) string {
 }
 
 func parseTree(src string) (*Scene, error) {
+	treeView := strings.Contains(strings.ToLower(src), "treeview")
 	var roots []*treeNode
 	var stack []*treeNode
 	for _, raw := range strings.Split(src, "\n") {
@@ -60,7 +103,12 @@ func parseTree(src string) (*Scene, error) {
 		if strings.HasPrefix(strings.ToLower(label), "mindmap") || strings.HasPrefix(strings.ToLower(label), "treeview") {
 			continue
 		}
-		label = cleanTreeLabel(label)
+		if treeView {
+			indent, label = splitTreeViewLine(raw)
+			label = cleanTreeViewLabel(label)
+		} else {
+			label = cleanTreeLabel(label)
+		}
 		if label == "" {
 			continue
 		}
@@ -108,11 +156,17 @@ func parseTree(src string) (*Scene, error) {
 	var draw func(n *treeNode)
 	draw = func(n *treeNode) {
 		left, top := n.x, n.y-n.h/2
+		nodeID := "tree-" + strconv.Itoa(len(scene.Nodes))
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: nodeID, Label: n.label, X: n.x + n.w/2, Y: n.y, W: n.w, H: n.h})
 		scene.addRect(Rect{X: left, Y: top, W: n.w, H: n.h, RX: n.h / 2, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
 		scene.addText(Text{X: left + n.w/2, Y: top + n.h/2 + 4, Content: n.label, Size: 12, Anchor: AnchorMiddle, Color: ColorText})
 		for _, c := range n.children {
 			scene.addLine(Line{X1: left + n.w, Y1: n.y, X2: c.x, Y2: c.y, Stroke: ColorBorder, Width: 1.2})
+			before := len(scene.Nodes)
 			draw(c)
+			if before < len(scene.Nodes) {
+				scene.Edges = append(scene.Edges, SceneEdge{From: nodeID, To: scene.Nodes[before].ID})
+			}
 		}
 	}
 	for _, r := range roots {

@@ -213,3 +213,180 @@ func TestInvalidSyntaxIsDiagnostic(t *testing.T) {
 		}
 	}
 }
+
+func TestBlockMultipleRefsAndColumns(t *testing.T) {
+	scene := mustRender(t, "block\ncolumns 3\n a b c d\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"a", "b", "c", "d"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing block node %q in %s", want, labels)
+		}
+	}
+	if len(scene.Nodes) != 4 {
+		t.Fatalf("block nodes = %d, want 4", len(scene.Nodes))
+	}
+	if scene.Nodes[0].Y == scene.Nodes[3].Y {
+		t.Error("columns 3 should wrap the fourth block to a new row")
+	}
+	scene = mustRender(t, "block\ncolumns 3\n a[\"A label\"] b:2 c:2 d\n")
+	if !strings.Contains(sceneLabels(scene), "A label") {
+		t.Errorf("block labelled ref missing: %s", sceneLabels(scene))
+	}
+}
+
+func TestTreeViewHierarchyAndMetadata(t *testing.T) {
+	scene := mustRender(t, `treeView-beta
+├── src/
+│   ├── App.tsx :::highlight icon(logos:react) ## main component
+│   └── index.ts ## entry point
+└── package.json
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"src/", "App.tsx", "index.ts", "package.json"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing treeview label %q in %s", want, labels)
+		}
+	}
+	for _, bad := range []string{"├──", "│", ":::", "icon(", "##", "logos:react"} {
+		if strings.Contains(labels, bad) {
+			t.Errorf("treeview metadata %q leaked: %s", bad, labels)
+		}
+	}
+	if len(scene.Edges) != 2 {
+		t.Fatalf("treeview edges = %d, want 2", len(scene.Edges))
+	}
+}
+
+func TestPacketRelativeOffsets(t *testing.T) {
+	scene := mustRender(t, `packet
+title UDP Packet
++16: "Source Port"
++16: "Destination Port"
+32-47: "Length"
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"UDP Packet", "Source Port", "Destination Port", "Length"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing packet label %q in %s", want, labels)
+		}
+	}
+	if len(scene.Nodes) != 3 {
+		t.Fatalf("packet fields = %d, want 3", len(scene.Nodes))
+	}
+}
+
+func TestXYChartNamedSeries(t *testing.T) {
+	scene := mustRender(t, `xychart-beta
+title "An Example Chart"
+x-axis ["90d", "60d"]
+y-axis "Seconds" 0 --> 100
+line "avg" [48.1, 41.5]
+line "p95" [112.2, 75.3]
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"An Example Chart", "Seconds", "avg", "p95"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing xychart label %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, `"An Example Chart"`) {
+		t.Errorf("xychart title kept quotes: %s", labels)
+	}
+}
+
+func TestWardleyEvolveAndNote(t *testing.T) {
+	scene := mustRender(t, `wardley-beta
+title Tea
+component Kettle [0.43, 0.35]
+component Power [0.10, 0.70]
+Kettle -> Power
+evolve Kettle 0.62
+note "Power evolves" [0.30, 0.49]
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Tea", "Kettle", "Power", "evolve", "Power evolves"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing wardley label %q in %s", want, labels)
+		}
+	}
+}
+
+func TestEventModelingDataAndFrames(t *testing.T) {
+	scene := mustRender(t, `eventmodeling
+tf 01 ui CartUI
+tf 02 cmd AddItem [[AddItem01]]
+data AddItem01 {
+  description: 'john'
+  price: 20.4
+}
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"CartUI", "AddItem", "description: 'john'", "price: 20.4"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing eventmodeling label %q in %s", want, labels)
+		}
+	}
+	if len(scene.Edges) != 1 {
+		t.Fatalf("eventmodeling edges = %d, want 1", len(scene.Edges))
+	}
+}
+
+func TestIshikawaHierarchy(t *testing.T) {
+	scene := mustRender(t, `ishikawa-beta
+    Blurry Photo
+    Process
+        Out of focus
+    Equipment
+        LENS
+            Dirty lens
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Blurry Photo", "Process", "Out of focus", "Equipment", "LENS", "Dirty lens"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing ishikawa label %q in %s", want, labels)
+		}
+	}
+	if len(scene.Edges) < 4 {
+		t.Fatalf("ishikawa edges = %d, want >= 4", len(scene.Edges))
+	}
+}
+
+func TestGitGraphCommitLabelsAndTypes(t *testing.T) {
+	scene := mustRender(t, `gitGraph
+commit "Ashish"
+commit id:"1111"
+commit tag:"test"
+commit type: HIGHLIGHT
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Ashish", "1111", "test"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing gitGraph label %q in %s", want, labels)
+		}
+	}
+	if len(scene.Ellipses) < 4 {
+		t.Fatalf("gitGraph commit count = %d, want >= 4", len(scene.Ellipses))
+	}
+}
+
+func TestGanttAfterUntilAndMilestone(t *testing.T) {
+	scene := mustRender(t, `gantt
+dateFormat YYYY-MM-DD
+excludes weekends
+title Plan
+section A
+Base :base, 2014-01-06, 3d
+Next :next, after base, 2d
+Until :until next, 2014-01-20
+Milestone :milestone, m1, 2014-01-25, 0d
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Plan", "Base", "Next", "Until", "Milestone"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing gantt label %q in %s", want, labels)
+		}
+	}
+	if len(scene.Nodes) != 4 {
+		t.Fatalf("gantt tasks = %d, want 4", len(scene.Nodes))
+	}
+}

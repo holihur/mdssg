@@ -81,7 +81,7 @@ func parseBlock(src string) (*Scene, error) {
 			stack = stack[:len(stack)-1]
 			continue
 		}
-		if lower == "space" || strings.HasPrefix(lower, "space ") {
+		if lower == "space" || strings.HasPrefix(lower, "space ") || strings.HasPrefix(lower, "space:") {
 			continue
 		}
 		if idx := strings.Index(line, "-->"); idx >= 0 {
@@ -96,38 +96,121 @@ func parseBlock(src string) (*Scene, error) {
 			continue
 		}
 
-		ref := strings.TrimSpace(line)
-		id := blockRefID(ref)
-		if id == "" {
+		refs := splitBlockRefs(line)
+		if len(refs) == 0 {
 			return nil, diagnose("block", i+1, "invalid block statement %q", line)
 		}
-		n := p.node(id)
-		n.shape = shapeRect
-		n.label = id
-		if len(stack) > 0 {
-			n.parent = stack[len(stack)-1].id
-		}
-		// blockArrowId<["label"]>(down) is a distinct block shape.
-		if lt := strings.Index(ref, "<["); lt > 0 {
-			if close := strings.Index(ref[lt+2:], "]"); close >= 0 {
-				n.label = unquote(strings.TrimSpace(ref[lt+2 : lt+2+close]))
-				n.shape = shapeAsymmetric
+		for _, ref := range refs {
+			if strings.HasPrefix(strings.ToLower(ref), "space:") || strings.HasPrefix(strings.ToLower(ref), "space ") {
+				continue
 			}
-		} else if parsed, _, ok := p.parseNodeRef(ref, 0); ok && parsed == n {
-			// parseNodeRef already applied the label and shape.
-		}
-		if strings.HasPrefix(ref, id+"((") {
-			n.shape = shapeCylinder
+			id := blockRefID(ref)
+			if id == "" {
+				return nil, diagnose("block", i+1, "invalid block reference %q", ref)
+			}
+			n := p.node(id)
+			n.shape = shapeRect
+			n.label = id
+			if len(stack) > 0 {
+				n.parent = stack[len(stack)-1].id
+			}
+			// blockArrowId<["label"]>(down) is a distinct block shape.
+			if lt := strings.Index(ref, "<["); lt > 0 {
+				if close := strings.Index(ref[lt+2:], "]"); close >= 0 {
+					n.label = unquote(strings.TrimSpace(ref[lt+2 : lt+2+close]))
+					n.shape = shapeAsymmetric
+				}
+			} else if _, _, ok := p.parseNodeRef(ref, 0); !ok {
+				return nil, diagnose("block", i+1, "invalid block reference %q", ref)
+			}
+			if strings.HasPrefix(ref, id+"((") || strings.HasPrefix(ref, id+"[(") {
+				n.shape = shapeCylinder
+			}
 		}
 	}
 	if len(p.order) == 0 {
 		return nil, diagnose("block", headerLine(src), "empty block diagram")
 	}
-	_ = columns // columns is parsed and retained as syntax; Dagre lays out the grid.
 	p.measure()
+	if columns > 0 && len(p.edges) == 0 && len(p.clusters) == 0 {
+		return blockGrid(p, columns), nil
+	}
 	scene := p.layout("TB")
 	scene.fit()
 	return scene, nil
+}
+
+// splitBlockRefs splits a block row on top-level whitespace. Bracketed labels
+// and quoted strings may contain spaces; columns/spans like b:2 remain one ref.
+func splitBlockRefs(line string) []string {
+	var out []string
+	var b strings.Builder
+	quote := byte(0)
+	depth := 0
+	flush := func() {
+		s := strings.TrimSpace(b.String())
+		if s != "" {
+			out = append(out, s)
+		}
+		b.Reset()
+	}
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if quote != 0 {
+			b.WriteByte(c)
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '"', '\'':
+			quote = c
+			b.WriteByte(c)
+		case '[', '(', '{', '<':
+			depth++
+			b.WriteByte(c)
+		case ']', ')', '}', '>':
+			if depth > 0 {
+				depth--
+			}
+			b.WriteByte(c)
+		case ' ', '\t':
+			if depth == 0 {
+				flush()
+			} else {
+				b.WriteByte(c)
+			}
+		default:
+			b.WriteByte(c)
+		}
+	}
+	flush()
+	return out
+}
+
+// blockGrid honours `columns N` for simple, edge-free block diagrams. More
+// complex nested/edge diagrams use Dagre as a structural approximation.
+func blockGrid(p *flowParser, columns int) *Scene {
+	const margin = 24.0
+	cellW, cellH := 90.0, 40.0
+	for _, n := range p.order {
+		cellW = maxFloat(cellW, n.w+40)
+		cellH = maxFloat(cellH, n.h+30)
+	}
+	rows := (len(p.order) + columns - 1) / columns
+	scene := &Scene{}
+	for i, n := range p.order {
+		col, row := i%columns, i/columns
+		n.x = margin + float64(col)*cellW + n.w/2
+		n.y = margin + float64(row)*cellH + n.h/2
+		scene.drawNode(n)
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: n.id, Label: n.label, X: n.x, Y: n.y, W: n.w, H: n.h})
+	}
+	scene.Width = margin*2 + float64(columns)*cellW
+	scene.Height = margin*2 + float64(rows)*cellH
+	scene.fit()
+	return scene
 }
 
 func blockGroupHeader(rest string) (string, string) {

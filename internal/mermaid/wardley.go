@@ -12,6 +12,16 @@ func parseWardley(src string) (*Scene, error) {
 	}
 	var comps []comp
 	var links [][2]string
+	type evolveMark struct {
+		name string
+		x    float64
+	}
+	type noteMark struct {
+		text string
+		x, y float64
+	}
+	var evolves []evolveMark
+	var notes []noteMark
 	title := ""
 	for _, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
@@ -21,7 +31,7 @@ func parseWardley(src string) (*Scene, error) {
 		lower := strings.ToLower(line)
 		switch {
 		case strings.HasPrefix(lower, "title "):
-			title = strings.TrimSpace(line[6:])
+			title = unquote(strings.TrimSpace(line[6:]))
 		case strings.HasPrefix(lower, "anchor "), strings.HasPrefix(lower, "component "):
 			body := line[strings.IndexByte(line, ' ')+1:]
 			open := strings.IndexByte(body, '[')
@@ -37,6 +47,27 @@ func parseWardley(src string) (*Scene, error) {
 			x, _ := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
 			y, _ := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
 			comps = append(comps, comp{name: name, x: x, y: y})
+		case strings.HasPrefix(lower, "evolve "):
+			rest := strings.TrimSpace(line[len("evolve "):])
+			fields := strings.Fields(rest)
+			if len(fields) >= 2 {
+				if v, err := strconv.ParseFloat(fields[len(fields)-1], 64); err == nil {
+					evolves = append(evolves, evolveMark{name: strings.Join(fields[:len(fields)-1], " "), x: v})
+				}
+			}
+		case strings.HasPrefix(lower, "note "):
+			rest := strings.TrimSpace(line[len("note "):])
+			open := strings.LastIndexByte(rest, '[')
+			close := strings.LastIndexByte(rest, ']')
+			if open > 0 && close > open {
+				text := unquote(strings.TrimSpace(rest[:open]))
+				nums := strings.Split(rest[open+1:close], ",")
+				if len(nums) == 2 {
+					x, _ := strconv.ParseFloat(strings.TrimSpace(nums[0]), 64)
+					y, _ := strconv.ParseFloat(strings.TrimSpace(nums[1]), 64)
+					notes = append(notes, noteMark{text: text, x: x, y: y})
+				}
+			}
 		case strings.Contains(line, "->"), strings.Contains(line, "→"):
 			sep := "->"
 			if strings.Contains(line, "→") {
@@ -74,6 +105,28 @@ func parseWardley(src string) (*Scene, error) {
 		if ok1 && ok2 {
 			scene.addLine(Line{X1: a.X, Y1: a.Y, X2: b.X, Y2: b.Y, Stroke: ColorMuted, Width: 1})
 		}
+	}
+	for _, e := range evolves {
+		p, ok := pos[strings.ToLower(e.name)]
+		if !ok {
+			continue
+		}
+		tx := left + e.x*size
+		scene.addLine(Line{X1: p.X, Y1: p.Y, X2: tx, Y2: p.Y, Stroke: ColorAccent, Width: 1.2, Dash: []float64{4, 3}})
+		scene.addPolygon(arrowPolygon(Point{X: tx, Y: p.Y}, p, 7))
+		scene.addText(Text{X: tx + 6, Y: p.Y - 6, Content: "evolve", Size: 9, Color: ColorAccent})
+	}
+	for _, n := range notes {
+		x := left + n.x*size
+		y := top + (1-n.y)*size
+		w := maxFloat(90, textWidth(n.text, 9)+16)
+		scene.addRect(Rect{X: x, Y: y - 10, W: w, H: 22, RX: 3, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1})
+		scene.addText(Text{X: x + 8, Y: y + 4, Content: n.text, Size: 9, Color: ColorText})
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: "note-" + sanitizeID(n.text), Label: n.text, X: x + w/2, Y: y})
+	}
+	for _, c := range comps {
+		p := Point{X: left + c.x*size, Y: top + (1-c.y)*size}
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: "wardley-" + sanitizeID(c.name), Label: c.name, X: p.X, Y: p.Y})
 	}
 	scene.Width = left + size + margin
 	scene.Height = top + size + 40

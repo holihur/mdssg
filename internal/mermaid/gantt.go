@@ -1,27 +1,34 @@
 package mermaid
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
 )
 
 type ganttTask struct {
-	id       string
-	name     string
-	section  string
-	start    time.Time
-	end      time.Time
-	critical bool
-	done     bool
+	id        string
+	name      string
+	section   string
+	start     time.Time
+	end       time.Time
+	critical  bool
+	done      bool
+	active    bool
+	milestone bool
+	after     []string
+	until     string
+	startText string
+	endText   string
+	durText   string
 }
 
 func parseGantt(src string) (*Scene, error) {
 	var tasks []ganttTask
-	byID := make(map[string]int)
 	section := ""
 	dateLayout := "2006-01-02"
+	title := ""
+	excludeWeekend := false
 	for _, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "%%") {
@@ -31,8 +38,15 @@ func parseGantt(src string) (*Scene, error) {
 		switch {
 		case strings.HasPrefix(lower, "gantt"):
 			continue
-		case strings.HasPrefix(lower, "title ") || strings.HasPrefix(lower, "axisformat ") ||
-			strings.HasPrefix(lower, "excludes ") || strings.HasPrefix(lower, "todaymarker"):
+		case strings.HasPrefix(lower, "title "):
+			title = unquote(strings.TrimSpace(line[6:]))
+			continue
+		case strings.HasPrefix(lower, "axisformat ") || strings.HasPrefix(lower, "todaymarker"):
+			continue
+		case strings.HasPrefix(lower, "excludes "):
+			if strings.Contains(lower, "weekend") {
+				excludeWeekend = true
+			}
 			continue
 		case strings.HasPrefix(lower, "dateformat "):
 			dateLayout = ganttLayout(strings.TrimSpace(line[len("dateFormat "):]))
@@ -49,24 +63,27 @@ func parseGantt(src string) (*Scene, error) {
 				parts[i] = strings.TrimSpace(parts[i])
 			}
 			t := ganttTask{name: name, section: section}
-			var startText, endText, durText string
 			for _, p := range parts {
 				switch {
-				case strings.HasPrefix(p, "done"):
+				case p == "done":
 					t.done = true
-				case strings.HasPrefix(p, "crit"):
+				case p == "active":
+					t.active = true
+				case p == "crit":
 					t.critical = true
-				case strings.HasPrefix(p, "milestone"):
-					continue
+				case p == "milestone":
+					t.milestone = true
 				case strings.HasPrefix(p, "after "):
-					startText = p
-				case strings.HasSuffix(p, "d") || strings.HasSuffix(p, "w") || strings.HasSuffix(p, "h"):
-					durText = p
+					t.after = strings.Fields(strings.TrimSpace(p[6:]))
+				case strings.HasPrefix(p, "until "):
+					t.until = strings.TrimSpace(p[6:])
+				case strings.HasSuffix(p, "d") || strings.HasSuffix(p, "w") || strings.HasSuffix(p, "h") || strings.HasSuffix(p, "m"):
+					t.durText = p
 				case isDateText(p):
-					if startText == "" {
-						startText = p
+					if t.startText == "" {
+						t.startText = p
 					} else {
-						endText = p
+						t.endText = p
 					}
 				default:
 					if t.id == "" && p != "" {
@@ -74,42 +91,88 @@ func parseGantt(src string) (*Scene, error) {
 					}
 				}
 			}
-			var ok bool
-			if strings.HasPrefix(strings.ToLower(startText), "after ") {
-				if idx, found := byID[strings.TrimSpace(startText[6:])]; found {
-					t.start = tasks[idx].end
-					ok = true
-				}
-			} else if startText != "" {
-				t.start, ok = parseGanttTime(startText, dateLayout)
-			}
-			if !ok {
-				if durText != "" {
-					t.start = time.Now().Truncate(time.Minute)
-					if len(tasks) > 0 {
-						t.start = tasks[len(tasks)-1].end
-					}
-					ok = true
-				}
-			}
-			if !ok {
-				continue
-			}
-			if endText != "" {
-				t.end, _ = parseGanttTime(endText, dateLayout)
-			}
-			if t.end.IsZero() && durText != "" {
-				t.end = t.start.Add(parseDuration(durText))
-			}
-			if t.end.IsZero() || !t.end.After(t.start) {
-				t.end = t.start.Add(24 * time.Hour)
-			}
 			tasks = append(tasks, t)
-			if t.id != "" {
-				byID[t.id] = len(tasks) - 1
-			}
 		}
 	}
+	byID := func(id string) *ganttTask {
+		for i := range tasks {
+			if tasks[i].id == id {
+				return &tasks[i]
+			}
+		}
+		return nil
+	}
+	// Resolve starts/ends; `after` and `until` can point forward.
+	for pass := 0; pass < len(tasks)+1; pass++ {
+		changed := false
+		for i := range tasks {
+			t := &tasks[i]
+			if t.start.IsZero() {
+				if len(t.after) > 0 {
+					var maxEnd time.Time
+					ok := true
+					for _, ref := range t.after {
+						r := byID(ref)
+						if r == nil || r.end.IsZero() {
+							ok = false
+							break
+						}
+						if r.end.After(maxEnd) {
+							maxEnd = r.end
+						}
+					}
+					if ok {
+						t.start = maxEnd
+						changed = true
+					}
+				} else if t.startText != "" {
+					if v, ok := parseGanttTime(t.startText, dateLayout); ok {
+						t.start = v
+						changed = true
+					}
+				}
+			}
+			if t.start.IsZero() && t.durText != "" && i > 0 {
+				t.start = tasks[i-1].end
+				changed = true
+			}
+			if t.end.IsZero() && !t.start.IsZero() {
+				if t.until != "" {
+					if r := byID(t.until); r != nil && !r.end.IsZero() {
+						t.end = r.end
+						changed = true
+					}
+				} else if t.endText != "" {
+					if v, ok := parseGanttTime(t.endText, dateLayout); ok {
+						t.end = v
+						changed = true
+					}
+				} else if t.durText != "" {
+					t.end = addGanttDuration(t.start, t.durText, excludeWeekend)
+					changed = true
+				}
+			}
+			if t.end.IsZero() && !t.start.IsZero() {
+				t.end = t.start.Add(24 * time.Hour)
+			}
+			if t.milestone {
+				t.end = t.start
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	var valid []ganttTask
+	for _, t := range tasks {
+		if !t.start.IsZero() {
+			if t.end.IsZero() || t.end.Before(t.start) {
+				t.end = t.start.Add(24 * time.Hour)
+			}
+			valid = append(valid, t)
+		}
+	}
+	tasks = valid
 	if len(tasks) == 0 {
 		scene := &Scene{Width: 160, Height: 30}
 		scene.addText(Text{X: 12, Y: 20, Content: "Gantt", Size: 12, Color: ColorMuted})
@@ -136,8 +199,12 @@ func parseGantt(src string) (*Scene, error) {
 	)
 	scene := &Scene{}
 	y := margin
+	if title != "" {
+		scene.addText(Text{X: margin + labelW + chartW/2, Y: 20, Content: title, Size: 14, Bold: true, Anchor: AnchorMiddle, Color: ColorText})
+		y += 30
+	}
 	lastSection := ""
-	for _, t := range tasks {
+	for i, t := range tasks {
 		if t.section != lastSection {
 			lastSection = t.section
 			if t.section != "" {
@@ -155,7 +222,13 @@ func parseGantt(src string) (*Scene, error) {
 		if t.critical {
 			fill = ColorText
 		}
-		scene.addRect(Rect{X: x1, Y: y + 5, W: maxFloat(3, x2-x1), H: 18, RX: 4, Fill: fill, Stroke: fill, StrokeSize: 1})
+		if t.milestone {
+			cx := margin + labelW + chartW*float64(t.start.Sub(min))/float64(span)
+			scene.addPolygon(Polygon{Points: []Point{{X: cx, Y: y + 4}, {X: cx + 8, Y: y + 14}, {X: cx, Y: y + 24}, {X: cx - 8, Y: y + 14}}, Fill: fill, Stroke: fill, StrokeSize: 1})
+		} else {
+			scene.addRect(Rect{X: x1, Y: y + 5, W: maxFloat(3, x2-x1), H: 18, RX: 4, Fill: fill, Stroke: fill, StrokeSize: 1})
+		}
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: "gantt-" + strconv.Itoa(i), Label: t.name, X: x1, Y: y + 14})
 		y += rowH
 	}
 	baseY := y + 4
@@ -169,6 +242,25 @@ func parseGantt(src string) (*Scene, error) {
 	scene.Height = baseY + 34
 	scene.fit()
 	return scene, nil
+}
+
+func addGanttDuration(start time.Time, s string, excludeWeekend bool) time.Time {
+	d := parseDuration(s)
+	if !excludeWeekend {
+		return start.Add(d)
+	}
+	days := int(d / (24 * time.Hour))
+	if days <= 0 {
+		return start.Add(d)
+	}
+	out := start
+	for i := 0; i < days; {
+		out = out.Add(24 * time.Hour)
+		if out.Weekday() != time.Saturday && out.Weekday() != time.Sunday {
+			i++
+		}
+	}
+	return out
 }
 
 func ganttLayout(format string) string {
@@ -222,5 +314,3 @@ func parseDuration(s string) time.Duration {
 		return time.Duration(n) * 24 * time.Hour
 	}
 }
-
-var _ = fmt.Sprintf

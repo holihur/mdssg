@@ -20,6 +20,7 @@
 - **响应式**：流式字号与间距、移动端折叠 TOC、代码/表格/图表横向滚动、触控友好的主题切换
 - **开发体验**：`serve` 监听内容/主题/静态资源变化自动重建，并注入浏览器自动刷新脚本
 - **增量构建**：`build -incremental` 跳过未变化的页面、PDF 与静态资源，并清理过期输出；`serve` 默认增量重建
+- **并行渲染**：页面模板由有界 worker pool 并行渲染（`build -jobs N`，默认 `GOMAXPROCS` 且最多 8），输出与串行构建一致
 - **主题**：内置一套响应式明暗主题；可用 `themeDir` 覆盖模板与静态资源
 - **零依赖**：`go.mod` 中没有 `require`，只用标准库和 `go:embed`
 
@@ -390,6 +391,7 @@ gantt
 
 ```bash
 MERMAID_CORPUS=/tmp/mermaid-corpus ./tools/mermaid-compat.sh
+mdssg build -jobs 4
 ```
 
 

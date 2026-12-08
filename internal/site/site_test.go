@@ -942,3 +942,59 @@ func TestPDFExport(t *testing.T) {
 		t.Error("PDF link should be absent when disabled")
 	}
 }
+
+func TestParallelPageRenderingDeterministic(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "site.json"), `{
+  "title": "Parallel Site",
+  "baseURL": "https://example.com",
+  "outputDir": "out-a",
+  "perPage": 2
+}`)
+	for i, title := range []string{"One", "Two", "Three", "Four"} {
+		writeTestFile(t, filepath.Join(dir, "content", strings.ToLower(title)+".md"),
+			"---\ntitle: "+title+"\ndate: 2024-01-0"+string(rune('1'+i))+"\n---\n\n# "+title+"\n")
+	}
+	cfg, err := LoadConfig(filepath.Join(dir, "site.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildSite(cfg, BuildOptions{Jobs: 1}); err != nil {
+		t.Fatal(err)
+	}
+	cfg.OutputDir = "out-b"
+	if _, err := BuildSite(cfg, BuildOptions{Jobs: 4}); err != nil {
+		t.Fatal(err)
+	}
+	a, b := filepath.Join(dir, "out-a"), filepath.Join(dir, "out-b")
+	var files []string
+	if err := filepath.WalkDir(a, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			rel, _ := filepath.Rel(a, path)
+			files = append(files, rel)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range files {
+		if rel == "feed.xml" || strings.HasPrefix(rel, "pdf/") {
+			// Feed/PDF carry wall-clock creation timestamps.
+			continue
+		}
+		da, err := os.ReadFile(filepath.Join(a, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		db, err := os.ReadFile(filepath.Join(b, rel))
+		if err != nil {
+			t.Fatalf("parallel build missing %s: %v", rel, err)
+		}
+		if string(da) != string(db) {
+			t.Fatalf("parallel output differs for %s", rel)
+		}
+	}
+}

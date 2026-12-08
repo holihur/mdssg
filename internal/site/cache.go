@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -146,14 +148,25 @@ func templateFingerprint(cfg *Config) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// builder performs cached writes for one build.
+type renderJob struct {
+	rel    string
+	key    string
+	render func() ([]byte, error)
+}
+
+// builder performs cached writes for one build. Page render jobs are queued
+// and executed by a bounded worker pool; asset writes remain synchronous
+// because PDF/Markdown URLs must exist before pages are rendered.
 type builder struct {
 	cfg         *Config
 	out         string
 	incremental bool
+	jobsLimit   int
 
+	mu   sync.Mutex
 	old  map[string]string
 	seen map[string]string
+	jobs []renderJob
 
 	tmplHash string
 	cfgHash  string
@@ -171,6 +184,7 @@ func newBuilder(cfg *Config, incremental bool) *builder {
 		cfg:         cfg,
 		out:         cfg.OutputPath(),
 		incremental: incremental,
+		jobsLimit:   defaultJobs(),
 		old:         make(map[string]string),
 		seen:        make(map[string]string),
 		cfgHash:     configFingerprint(cfg),
@@ -196,6 +210,7 @@ func (b *builder) pageFingerprint(data *PageData) string {
 // emit writes rel unless an incremental build can prove the file is unchanged.
 // It reports whether the file was generated in this build.
 func (b *builder) emit(rel, key string, count bool, render func() ([]byte, error)) (bool, error) {
+	b.mu.Lock()
 	b.seen[rel] = key
 	if b.incremental {
 		if old, ok := b.old[rel]; ok && old == key {
@@ -203,10 +218,12 @@ func (b *builder) emit(rel, key string, count bool, render func() ([]byte, error
 				if count {
 					b.cached++
 				}
+				b.mu.Unlock()
 				return false, nil
 			}
 		}
 	}
+	b.mu.Unlock()
 	data, err := render()
 	if err != nil {
 		return false, err
@@ -214,16 +231,72 @@ func (b *builder) emit(rel, key string, count bool, render func() ([]byte, error
 	if err := writeOutput(b.out, rel, data); err != nil {
 		return false, err
 	}
+	b.mu.Lock()
 	b.written++
 	if count {
 		b.pages++
 	}
+	b.mu.Unlock()
 	return true, nil
 }
 
-// page writes a generated HTML/XML page and counts it in the build result.
+// page queues a generated HTML/XML page. The work is executed by flushJobs.
+// defaultJobs returns a conservative default bounded by GOMAXPROCS.
+func defaultJobs() int {
+	n := runtime.GOMAXPROCS(0)
+	if n < 1 {
+		n = 1
+	}
+	if n > 8 {
+		n = 8
+	}
+	return n
+}
+
 func (b *builder) page(rel, key string, render func() ([]byte, error)) (bool, error) {
-	return b.emit(rel, key, true, render)
+	b.jobs = append(b.jobs, renderJob{rel: rel, key: key, render: render})
+	return true, nil
+}
+
+// flushJobs renders queued pages with a bounded worker pool. Writes go to
+// distinct paths; results are returned in enqueue order for stable errors.
+func (b *builder) flushJobs() error {
+	jobs := b.jobs
+	b.jobs = nil
+	if len(jobs) == 0 {
+		return nil
+	}
+	workers := b.jobsLimit
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > len(jobs) {
+		workers = len(jobs)
+	}
+	errs := make([]error, len(jobs))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			for idx := range next {
+				job := jobs[idx]
+				_, errs[idx] = b.emit(job.rel, job.key, true, job.render)
+			}
+		}()
+	}
+	for i := range jobs {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			return fmt.Errorf("%s: %w", jobs[i].rel, err)
+		}
+	}
+	return nil
 }
 
 // asset writes a static file without counting it as a page.

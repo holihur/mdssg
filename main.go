@@ -64,6 +64,7 @@ Common flags:
 Build flags:
   -incremental         Reuse unchanged outputs and remove stale ones
   -keep                Keep the existing output directory
+  -jobs <n>            Parallel page renderers (default: GOMAXPROCS, capped at 8)
   -o <dir>             Override the output directory
 
 Examples:
@@ -83,6 +84,7 @@ func cmdBuild(args []string) error {
 	keep := fs.Bool("keep", false, "keep the existing output directory")
 	incremental := fs.Bool("incremental", false, "reuse unchanged outputs and remove stale ones (implies -keep)")
 	out := fs.String("o", "", "override the output directory")
+	jobs := fs.Int("jobs", 0, "parallel page renderers (0 = GOMAXPROCS, capped at 8)")
 	_ = fs.Parse(args)
 
 	cfg, err := site.LoadConfig(*config)
@@ -92,7 +94,7 @@ func cmdBuild(args []string) error {
 	if *out != "" {
 		cfg.OutputDir = *out
 	}
-	res, err := site.BuildSite(cfg, site.BuildOptions{Drafts: *drafts, Keep: *keep, Incremental: *incremental})
+	res, err := site.BuildSite(cfg, site.BuildOptions{Drafts: *drafts, Keep: *keep, Incremental: *incremental, Jobs: *jobs})
 	if err != nil {
 		return err
 	}

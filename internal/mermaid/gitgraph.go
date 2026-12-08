@@ -16,6 +16,7 @@ type gitCommit struct {
 	x, y   float64
 	label  string
 	tag    string
+	typ    string
 	merge  string
 }
 
@@ -33,9 +34,9 @@ func parseGitGraph(src string) (*Scene, error) {
 		lower := strings.ToLower(line)
 		switch {
 		case strings.HasPrefix(lower, "commit"):
-			label, tag := parseCommitAttrs(line)
+			label, tag, typ := parseCommitAttrs(line)
 			y += 44
-			commits = append(commits, gitCommit{branch: cur, label: label, tag: tag, y: y})
+			commits = append(commits, gitCommit{branch: cur, label: label, tag: tag, typ: typ, y: y})
 			if b := byName[cur]; b != nil {
 				b.lastY = y
 				b.has = true
@@ -91,7 +92,13 @@ func parseGitGraph(src string) (*Scene, error) {
 		}
 		c.x = b.x
 		branchCommit[c.branch] = c
-		scene.addEllipse(Ellipse{CX: c.x, CY: c.y, RX: 6, RY: 6, Fill: ColorAccent, Stroke: ColorAccent, StrokeSize: 1})
+		if strings.EqualFold(c.typ, "HIGHLIGHT") {
+			scene.addEllipse(Ellipse{CX: c.x, CY: c.y, RX: 8, RY: 8, Fill: ColorSurface, Stroke: ColorAccent, StrokeSize: 2})
+		} else if strings.EqualFold(c.typ, "REVERSE") {
+			scene.addRect(Rect{X: c.x - 6, Y: c.y - 6, W: 12, H: 12, RX: 2, Fill: ColorMuted, Stroke: ColorMuted, StrokeSize: 1})
+		} else {
+			scene.addEllipse(Ellipse{CX: c.x, CY: c.y, RX: 6, RY: 6, Fill: ColorAccent, Stroke: ColorAccent, StrokeSize: 1})
+		}
 		if c.merge != "" {
 			if other := byName[c.merge]; other != nil {
 				scene.addLine(Line{X1: other.x, Y1: c.y, X2: c.x, Y2: c.y, Stroke: ColorMuted, Width: 1.4})
@@ -110,8 +117,18 @@ func parseGitGraph(src string) (*Scene, error) {
 	return scene, nil
 }
 
-func parseCommitAttrs(line string) (label, tag string) {
-	return commitAttr(line, "id"), commitAttr(line, "tag")
+func parseCommitAttrs(line string) (label, tag, typ string) {
+	label, tag, typ = commitAttr(line, "id"), commitAttr(line, "tag"), commitAttr(line, "type")
+	if label == "" {
+		rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "commit"))
+		if rest != "" && (rest[0] == '"' || rest[0] == '\'') {
+			q := rest[0]
+			if end := strings.IndexByte(rest[1:], q); end >= 0 {
+				label = rest[1 : 1+end]
+			}
+		}
+	}
+	return
 }
 
 func commitAttr(line, key string) string {
