@@ -120,6 +120,7 @@ func siteSignature(cfg *Config) string {
 	}
 	addFile(cfg.HeaderPath())
 	addFile(cfg.FooterPath())
+	addFile(cfg.SidePath())
 	if info, err := os.Stat(cfg.Path()); err == nil {
 		entries = append(entries, fmt.Sprintf("%s|%d|%d", cfg.Path(), info.ModTime().UnixNano(), info.Size()))
 	}

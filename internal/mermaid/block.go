@@ -15,7 +15,7 @@ func parseBlock(src string) (*Scene, error) {
 	var stack []*flowCluster
 	lines := strings.Split(src, "\n")
 	for i, raw := range lines {
-		line := strings.TrimSpace(raw)
+		line := stripMermaidComment(strings.TrimSpace(raw))
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
 		}
@@ -116,7 +116,7 @@ func parseBlock(src string) (*Scene, error) {
 				continue
 			}
 			id := blockRefID(ref)
-			if id == "" {
+			if id == "" || !validFlowID(id) {
 				return nil, diagnose("block", i+1, "invalid block reference %q", ref)
 			}
 			n := p.node(id)

@@ -68,10 +68,13 @@ func cleanTreeLabel(s string) string {
 	patterns := []struct{ open, close string }{
 		{"((", "))"},
 		{"[[", "]]"},
+		{"{{", "}}"},
 		{"((", "))"},
+		{"[[", "]]"},
 		{"[", "]"},
 		{"(", ")"},
 		{"{", "}"},
+		{"))", "(("},
 		{")", "("},
 	}
 	for _, p := range patterns {

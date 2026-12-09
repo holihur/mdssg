@@ -47,9 +47,12 @@ func newPDFExporter(cfg *Config) (*pdf.Exporter, bool, error) {
 }
 
 func pdfFingerprint(cfg *Config, exporter *pdf.Exporter) string {
-	parts := []string{"pdf", cacheVersionString(), cfg.Title, cfg.Author, exporter.FontPath()}
-	if info, err := os.Stat(exporter.FontPath()); err == nil {
-		parts = append(parts, fmt.Sprintf("%d|%d", info.Size(), info.ModTime().UnixNano()))
+	parts := []string{"pdf", cacheVersionString(), cfg.Title, cfg.Author}
+	for _, path := range exporter.FontPaths() {
+		parts = append(parts, path)
+		if info, err := os.Stat(path); err == nil {
+			parts = append(parts, fmt.Sprintf("%d|%d", info.Size(), info.ModTime().UnixNano()))
+		}
 	}
 	return hashStrings(parts...)
 }

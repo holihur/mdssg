@@ -604,9 +604,18 @@ func (s *Scene) lineLabel(text string, x, y, size float64) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	w := textWidth(text, size) + 8
-	s.addRect(Rect{X: x - w/2, Y: y - size, W: w, H: size + 6, RX: 3, Fill: ColorSurfaceAlt, Layer: 1})
-	s.addText(Text{X: x, Y: y + 2, Content: text, Size: size, Anchor: AnchorMiddle, Color: ColorMuted})
+	text = strings.NewReplacer("<br/>", "\n", "<br />", "\n", "<br>", "\n").Replace(text)
+	lines := strings.Split(text, "\n")
+	w := 0.0
+	for _, line := range lines {
+		w = maxFloat(w, textWidth(line, size))
+	}
+	w += 8
+	h := float64(len(lines))*size*1.2 + 4
+	s.addRect(Rect{X: x - w/2, Y: y - h/2, W: w, H: h, RX: 3, Fill: ColorSurfaceAlt, Layer: 1})
+	for i, line := range lines {
+		s.addText(Text{X: x, Y: y - h/2 + size*0.9 + float64(i)*size*1.2, Content: line, Size: size, Anchor: AnchorMiddle, Color: ColorMuted})
+	}
 }
 
 // Translate shifts all scene geometry by dx/dy.

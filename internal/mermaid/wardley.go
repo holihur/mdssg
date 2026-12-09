@@ -24,7 +24,7 @@ func parseWardley(src string) (*Scene, error) {
 	var notes []noteMark
 	title := ""
 	for _, raw := range strings.Split(src, "\n") {
-		line := strings.TrimSpace(raw)
+		line := stripMermaidComment(strings.TrimSpace(raw))
 		if line == "" || strings.HasPrefix(line, "%%") || strings.HasPrefix(strings.ToLower(line), "wardley") {
 			continue
 		}

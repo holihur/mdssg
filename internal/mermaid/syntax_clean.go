@@ -72,3 +72,35 @@ func splitStyleClass(s string) (string, string) {
 	}
 	return strings.TrimSpace(s), ""
 }
+
+// stripMermaidComment removes an inline %% comment outside quotes/backticks.
+func stripMermaidComment(s string) string {
+	quote := byte(0)
+	backtick := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if backtick {
+			if c == '`' {
+				backtick = false
+			}
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '`':
+			backtick = true
+		case '"', '\'':
+			quote = c
+		case '%':
+			if i+1 < len(s) && s[i+1] == '%' {
+				return strings.TrimSpace(s[:i])
+			}
+		}
+	}
+	return strings.TrimSpace(s)
+}

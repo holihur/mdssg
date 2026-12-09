@@ -125,8 +125,9 @@ func newFlowParser() *flowParser {
 func parseFlowchart(src, direction string) (*Scene, error) {
 	p := newFlowParser()
 	inAccDescr := false
-	for lineNo, raw := range strings.Split(src, "\n") {
-		line := strings.TrimSpace(raw)
+	lines := joinBacktickLines(strings.Split(src, "\n"))
+	for lineNo, raw := range lines {
+		line := stripMermaidComment(strings.TrimSpace(raw))
 		if inAccDescr {
 			if line == "}" {
 				inAccDescr = false
@@ -371,6 +372,9 @@ func (p *flowParser) parseNodeRef(s string, pos int) (*flowNode, int, bool) {
 		return nil, pos, false
 	}
 	id := s[start:pos]
+	if !validFlowID(id) {
+		return nil, pos, false
+	}
 	n := p.node(id)
 
 	pos = skipSpace(s, pos)
@@ -669,6 +673,23 @@ func (p *flowParser) parseEdge(s string, pos int) (flowEdge, int, bool) {
 		}
 	}
 	return edge, pos, true
+}
+
+func joinBacktickLines(lines []string) []string {
+	var out []string
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		for strings.Count(line, "`")%2 == 1 && i+1 < len(lines) {
+			i++
+			line += "\n" + lines[i]
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+func validFlowID(id string) bool {
+	return !strings.ContainsAny(id, "!@#$%^&*()[]{}|,;")
 }
 
 func flowHeadID(line string) string {

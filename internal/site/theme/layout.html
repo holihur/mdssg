@@ -19,7 +19,7 @@
 <header class="site-header">
   <a class="brand" href="/">{{.Site.Title}}</a>
   <nav aria-label="Main">
-    <a href="/">Home</a>
+    <a class="nav-home" href="/">Home</a>
     <a href="/posts/">Posts</a>
     {{if .Site.HasChangelog}}<a href="/changelog/">Changelog</a>{{end}}
     <a href="/archive/">Archive</a>
@@ -34,7 +34,7 @@
 {{if .Site.Footer}}<div class="site-footer-content">{{.Site.Footer}}</div>{{end}}
 </main>
 <footer class="site-footer">
-  <p>{{if .Site.Author}}© {{.Year}} {{.Site.Author}} · {{end}}Built with <span class="mono">Mdssg</span></p>
+  <p class="footer-credit">{{if .Site.Author}}<span class="credit-author">© {{.Year}} {{.Site.Author}}</span><span class="credit-sep"> · </span>{{end}}<span class="credit-built">Built with <span class="mono">Mdssg</span></span></p>
   <div class="theme-switch" role="group" aria-label="Color theme">
     <button type="button" data-theme-value="auto" aria-pressed="true">Auto</button>
     <button type="button" data-theme-value="light" aria-pressed="false">Light</button>
@@ -215,6 +215,33 @@
   } else if (desktop.addListener) {
     desktop.addListener(apply);
   }
+})();
+</script>
+<script>
+(function () {
+  var menus = document.querySelectorAll("details.post-actions");
+  if (!menus.length) return;
+
+  function closeMenu(menu) {
+    if (!menu.open) return;
+    menu.open = false;
+  }
+
+  document.addEventListener("click", function (e) {
+    menus.forEach(function (menu) {
+      if (menu.open && !menu.contains(e.target)) closeMenu(menu);
+    });
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    menus.forEach(function (menu) {
+      if (!menu.open) return;
+      closeMenu(menu);
+      var summary = menu.querySelector("summary");
+      if (summary) summary.focus();
+    });
+  });
 })();
 </script>
 <script>

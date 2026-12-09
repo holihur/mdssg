@@ -42,22 +42,31 @@ type Options struct {
 // configured TrueType font. The font is parsed once and reused for every
 // document.
 type Exporter struct {
-	font *Font
-	opts Options
-	path string
+	fonts *fontSet
+	opts  Options
+	path  string
 }
 
-// NewExporter loads fontPath (TTF or TTC) and prepares a PDF exporter.
+// NewExporter loads fontPath (TTF or TTC) and prepares a PDF exporter. When
+// available, complementary Latin and monospace fonts are loaded for body text
+// and code blocks; the configured font remains the CJK fallback.
 func NewExporter(fontPath string, opts Options) (*Exporter, error) {
 	font, err := LoadFont(fontPath)
 	if err != nil {
 		return nil, err
 	}
-	return &Exporter{font: font, opts: opts, path: fontPath}, nil
+	return &Exporter{
+		fonts: newFontSet(font, fontPath),
+		opts:  opts,
+		path:  fontPath,
+	}, nil
 }
 
 // FontPath returns the source font file of the exporter.
 func (e *Exporter) FontPath() string { return e.path }
+
+// FontPaths returns every font file used by the exporter, for cache keys.
+func (e *Exporter) FontPaths() []string { return e.fonts.filesUsed() }
 
 // Render produces a PDF for one Markdown document.
 func (e *Exporter) Render(doc *markdown.Node, title, subtitle string) ([]byte, error) {
@@ -65,9 +74,9 @@ func (e *Exporter) Render(doc *markdown.Node, title, subtitle string) ([]byte, e
 		title = "Document"
 	}
 	l := &layout{
-		font: e.font,
-		opts: e.opts,
-		used: make(map[uint16]rune),
+		fonts: e.fonts,
+		opts:  e.opts,
+		used:  make(map[*Font]map[uint16]rune),
 	}
 	l.newPage()
 	l.renderTitle(title, subtitle)
@@ -179,9 +188,9 @@ type outlineEntry struct {
 }
 
 type layout struct {
-	font *Font
-	opts Options
-	used map[uint16]rune
+	fonts *fontSet
+	opts  Options
+	used  map[*Font]map[uint16]rune
 
 	pages   []*page
 	top     float64
@@ -208,7 +217,11 @@ func colorOp(c [3]float64) string {
 }
 
 func (l *layout) emitText(ops *strings.Builder, x, baseline float64, text string, size float64, bold bool, color [3]float64) {
-	l.emitTextMatrix(ops, 1, 0, 0, 1, x, baseline, text, size, bold, color)
+	l.emitTextMode(ops, 1, 0, 0, 1, x, baseline, text, size, bold, color, false)
+}
+
+func (l *layout) emitCode(ops *strings.Builder, x, baseline float64, text string, size float64, color [3]float64) {
+	l.emitTextMode(ops, 1, 0, 0, 1, x, baseline, text, size, false, color, true)
 }
 
 func (l *layout) emitTextRotated(ops *strings.Builder, x, baseline float64, text string, size float64, bold bool, color [3]float64, deg float64) {
@@ -216,26 +229,65 @@ func (l *layout) emitTextRotated(ops *strings.Builder, x, baseline float64, text
 	c, s := math.Cos(rad), math.Sin(rad)
 	// Scene coordinates grow down; PDF coordinates grow up, so the rotation
 	// sign is flipped for the baseline direction.
-	l.emitTextMatrix(ops, c, -s, s, c, x, baseline, text, size, bold, color)
+	l.emitTextMode(ops, c, -s, s, c, x, baseline, text, size, bold, color, false)
 }
 
 func (l *layout) emitTextMatrix(ops *strings.Builder, a, b, c, d, e, f float64,
 	text string, size float64, bold bool, color [3]float64) {
+	l.emitTextMode(ops, a, b, c, d, e, f, text, size, bold, color, false)
+}
+
+// emitTextMode splits text into runs that share a font, so Latin, CJK and code
+// glyphs can use different typefaces within the same line.
+func (l *layout) emitTextMode(ops *strings.Builder, a, b, c, d, e, f float64,
+	text string, size float64, bold bool, color [3]float64, mono bool) {
 	if text == "" {
 		return
+	}
+	scale := math.Hypot(a, b)
+	cursor := 0.0
+	var run strings.Builder
+	var current *Font
+	flush := func() {
+		if run.Len() == 0 {
+			return
+		}
+		line := run.String()
+		l.emitFontRun(ops, a, b, c, d, e+a*cursor, f+b*cursor, line, size, bold, color, current)
+		cursor += current.TextWidth(line, size) * scale
+		run.Reset()
+	}
+	for _, r := range text {
+		fnt := l.fonts.pick(r, mono)
+		if current != nil && fnt != current {
+			flush()
+		}
+		current = fnt
+		run.WriteRune(r)
+	}
+	flush()
+}
+
+func (l *layout) emitFontRun(ops *strings.Builder, a, b, c, d, e, f float64,
+	text string, size float64, bold bool, color [3]float64, fnt *Font) {
+	used := l.used[fnt]
+	if used == nil {
+		used = make(map[uint16]rune)
+		l.used[fnt] = used
 	}
 	var hex strings.Builder
 	hex.Grow(len(text) * 4)
 	for _, r := range text {
-		gid := l.font.Glyph(r)
+		gid := fnt.Glyph(r)
 		if gid != 0 {
-			if _, ok := l.used[gid]; !ok {
-				l.used[gid] = r
+			if _, ok := used[gid]; !ok {
+				used[gid] = r
 			}
 		}
 		fmt.Fprintf(&hex, "%04X", gid)
 	}
-	fmt.Fprintf(ops, "BT /F1 %.2f Tf %s rg ", size, colorOp(color))
+	name := l.fonts.nameFor(fnt)
+	fmt.Fprintf(ops, "BT /%s %.2f Tf %s rg ", name, size, colorOp(color))
 	if bold {
 		fmt.Fprintf(ops, "%s RG %.2f w 2 Tr ", colorOp(color), math.Max(0.22, size*0.022))
 	} else {
@@ -245,11 +297,23 @@ func (l *layout) emitTextMatrix(ops *strings.Builder, a, b, c, d, e, f float64,
 }
 
 func (l *layout) width(s string, size float64) float64 {
-	return l.font.TextWidth(s, size)
+	return l.widthMode(s, size, false)
+}
+
+func (l *layout) widthMode(s string, size float64, mono bool) float64 {
+	w := 0.0
+	for _, r := range s {
+		w += l.fonts.pick(r, mono).RuneWidth(r, size)
+	}
+	return w
 }
 
 func (l *layout) runeWidth(r rune, size float64) float64 {
-	return l.font.RuneWidth(r, size)
+	return l.fonts.pick(r, false).RuneWidth(r, size)
+}
+
+func (l *layout) runeWidthMode(r rune, size float64, mono bool) float64 {
+	return l.fonts.pick(r, mono).RuneWidth(r, size)
 }
 
 func (l *layout) wrap(text string, size, maxWidth float64) []string {
@@ -405,8 +469,9 @@ func (l *layout) renderBlocks(nodes []*markdown.Node, x, width float64) {
 func (l *layout) list(n *markdown.Node, x, width float64) {
 	for i, item := range n.Children {
 		marker := "•"
-		if !l.font.HasRune('•') {
-			if l.font.HasRune('·') {
+		bulletFont := l.fonts.pick('•', false)
+		if !bulletFont.HasRune('•') {
+			if bulletFont.HasRune('·') {
 				marker = "·"
 			} else {
 				marker = "-"
@@ -475,8 +540,8 @@ func (l *layout) codeBlock(literal, lang string, x, width float64) {
 				if run.Text == "" {
 					continue
 				}
-				l.emitText(ops, cursor, textTop-9*0.8, run.Text, 9, false, codeColor(run.Class))
-				cursor += l.width(run.Text, 9)
+				l.emitCode(ops, cursor, textTop-9*0.8, run.Text, 9, codeColor(run.Class))
+				cursor += l.widthMode(run.Text, 9, true)
 			}
 			textTop -= lineH
 		}
@@ -514,7 +579,7 @@ func (l *layout) wrapCodeSpans(literal, lang string, size, maxWidth float64) [][
 			text := strings.ReplaceAll(sp.Text, "\t", "    ")
 			runes := []rune(text)
 			for _, r := range runes {
-				rw := l.runeWidth(r, size)
+				rw := l.runeWidthMode(r, size, true)
 				if width+rw > maxWidth && len(cur) > 0 {
 					out = append(out, cur)
 					cur = nil
@@ -635,18 +700,24 @@ func inlineText(nodes []*markdown.Node) string {
 
 func (l *layout) build(title, subtitle string) ([]byte, error) {
 	w := &pdfWriter{}
-	fontRef, err := l.addFontObjects(w)
+	fontRefs, err := l.addFontObjects(w)
 	if err != nil {
 		return nil, err
 	}
+	var fontResources strings.Builder
+	fontResources.WriteString("<< /Font << ")
+	for i, ref := range fontRefs {
+		fmt.Fprintf(&fontResources, "/F%d %d 0 R ", i+1, ref)
+	}
+	fontResources.WriteString(">> >>")
 
 	pagesRef := w.reserve()
 	pageRefs := make([]int, 0, len(l.pages))
 	for _, p := range l.pages {
 		content := w.addStream("", []byte(p.ops.String()), true)
 		pageRef := w.addObject(fmt.Sprintf(
-			"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>",
-			pagesRef, pageWidth, pageHeight, fontRef, content))
+			"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Resources %s /Contents %d 0 R >>",
+			pagesRef, pageWidth, pageHeight, fontResources.String(), content))
 		pageRefs = append(pageRefs, pageRef)
 	}
 	kids := make([]string, len(pageRefs))
@@ -669,45 +740,57 @@ func (l *layout) build(title, subtitle string) ([]byte, error) {
 	return w.build(root, info)
 }
 
-func (l *layout) addFontObjects(w *pdfWriter) (int, error) {
-	subset, err := l.font.Subset(l.used)
+func (l *layout) addFontObjects(w *pdfWriter) ([]int, error) {
+	refs := make([]int, 0, len(l.fonts.all))
+	for _, font := range l.fonts.all {
+		ref, err := addFontObject(w, font, l.used[font])
+		if err != nil {
+			return nil, err
+		}
+		refs = append(refs, ref)
+	}
+	return refs, nil
+}
+
+func addFontObject(w *pdfWriter, font *Font, used map[uint16]rune) (int, error) {
+	subset, err := font.Subset(used)
 	if err != nil {
 		return 0, fmt.Errorf("subset font: %w", err)
 	}
 	fontFile := w.addStream(fmt.Sprintf("/Length1 %d", len(subset)), subset, true)
-	toUnicode := buildToUnicode(l.used)
+	toUnicode := buildToUnicode(used)
 	toUnicodeRef := 0
 	if len(toUnicode) > 0 {
 		toUnicodeRef = w.addStream("", toUnicode, true)
 	}
 
-	gids := make([]int, 0, len(l.used))
-	for gid := range l.used {
+	gids := make([]int, 0, len(used))
+	for gid := range used {
 		gids = append(gids, int(gid))
 	}
 	sort.Ints(gids)
 	var widths strings.Builder
 	widths.WriteByte('[')
 	for _, gid := range gids {
-		adv := l.font.Advance(uint16(gid))
-		wv := int(math.Round(float64(adv) * 1000 / float64(l.font.unitsPerEm)))
+		adv := font.Advance(uint16(gid))
+		wv := int(math.Round(float64(adv) * 1000 / float64(font.unitsPerEm)))
 		fmt.Fprintf(&widths, "%d [%d] ", gid, wv)
 	}
 	widths.WriteByte(']')
 
-	scale := 1000.0 / float64(l.font.unitsPerEm)
-	bx0 := int(math.Round(float64(l.font.bbox[0]) * scale))
-	by0 := int(math.Round(float64(l.font.bbox[1]) * scale))
-	bx1 := int(math.Round(float64(l.font.bbox[2]) * scale))
-	by1 := int(math.Round(float64(l.font.bbox[3]) * scale))
-	ascent := int(math.Round(float64(l.font.ascent) * scale))
-	descent := int(math.Round(float64(l.font.descent) * scale))
-	capHeight := int(math.Round(float64(l.font.capHeight) * scale))
-	baseName := "MDSSG+" + l.font.Name()
+	scale := 1000.0 / float64(font.unitsPerEm)
+	bx0 := int(math.Round(float64(font.bbox[0]) * scale))
+	by0 := int(math.Round(float64(font.bbox[1]) * scale))
+	bx1 := int(math.Round(float64(font.bbox[2]) * scale))
+	by1 := int(math.Round(float64(font.bbox[3]) * scale))
+	ascent := int(math.Round(float64(font.ascent) * scale))
+	descent := int(math.Round(float64(font.descent) * scale))
+	capHeight := int(math.Round(float64(font.capHeight) * scale))
+	baseName := "MDSSG+" + font.Name()
 
 	descriptor := w.addObject(fmt.Sprintf(
 		"<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [%d %d %d %d] /ItalicAngle %.2f /Ascent %d /Descent %d /CapHeight %d /StemV 80 /FontFile2 %d 0 R >>",
-		baseName, bx0, by0, bx1, by1, l.font.italicAngle, ascent, descent, capHeight, fontFile))
+		baseName, bx0, by0, bx1, by1, font.italicAngle, ascent, descent, capHeight, fontFile))
 	cidFont := w.addObject(fmt.Sprintf(
 		"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /DW 1000 /W %s /CIDToGIDMap /Identity >>",
 		baseName, descriptor, widths.String()))

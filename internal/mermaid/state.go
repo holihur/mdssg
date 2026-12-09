@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+type stateNote struct{ text, anchor, pos string }
+
 // parseState handles stateDiagram and stateDiagram-v2 using the same Dagre
 // layout and scene primitives as flowcharts.
 func parseState(src string) (*Scene, error) {
@@ -17,10 +19,25 @@ func parseState(src string) (*Scene, error) {
 	}
 	direction := "TB"
 	var stack []*flowCluster
+	var notes []stateNote
+	inNote := false
+	var currentNote stateNote
 
 	for lineNo, raw := range strings.Split(src, "\n") {
-		line := strings.TrimSpace(raw)
+		line := stripMermaidComment(strings.TrimSpace(raw))
 		if line == "" || strings.HasPrefix(line, "%%") {
+			continue
+		}
+		if inNote {
+			if strings.EqualFold(line, "end note") {
+				notes = append(notes, currentNote)
+				inNote = false
+			} else if line != "" {
+				if currentNote.text != "" {
+					currentNote.text += "\n"
+				}
+				currentNote.text += line
+			}
 			continue
 		}
 		lower := strings.ToLower(line)
@@ -35,7 +52,31 @@ func parseState(src string) (*Scene, error) {
 			handleStyleLine(p, line)
 			continue
 		}
-		if strings.HasPrefix(lower, "note ") || strings.HasPrefix(lower, "hide ") || strings.HasPrefix(lower, "scale ") {
+		if strings.HasPrefix(lower, "note ") {
+			rest := strings.TrimSpace(line[5:])
+			pos := "right"
+			switch {
+			case strings.HasPrefix(strings.ToLower(rest), "left of "):
+				pos, rest = "left", strings.TrimSpace(rest[8:])
+			case strings.HasPrefix(strings.ToLower(rest), "right of "):
+				pos, rest = "right", strings.TrimSpace(rest[9:])
+			case strings.HasPrefix(strings.ToLower(rest), "over "):
+				pos, rest = "over", strings.TrimSpace(rest[5:])
+			}
+			anchor, text := rest, ""
+			if colon := strings.IndexByte(rest, ':'); colon >= 0 {
+				anchor = strings.TrimSpace(rest[:colon])
+				text = strings.TrimSpace(rest[colon+1:])
+			}
+			currentNote = stateNote{text: unquote(text), anchor: unquote(anchor), pos: pos}
+			if text == "" {
+				inNote = true
+			} else {
+				notes = append(notes, currentNote)
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "hide ") || strings.HasPrefix(lower, "scale ") {
 			continue
 		}
 		if line == "--" || line == "---" {
@@ -164,6 +205,7 @@ func parseState(src string) (*Scene, error) {
 		}
 	}
 	scene := p.layout(direction)
+	drawStateNotes(scene, notes, p.nodes)
 	scene.fit()
 	scene.Translate(4.7, 0)
 	if scene.Width < 105.4 {
@@ -182,6 +224,38 @@ func validStateName(s string) bool {
 		return false
 	}
 	return true
+}
+
+func drawStateNotes(scene *Scene, notes []stateNote, nodes map[string]*flowNode) {
+	for _, note := range notes {
+		if note.text == "" {
+			continue
+		}
+		anchor := nodes[note.anchor]
+		if anchor == nil {
+			continue
+		}
+		lines := strings.Split(note.text, "\n")
+		w := 120.0
+		for _, line := range lines {
+			w = maxFloat(w, textWidth(line, 10)+20)
+		}
+		h := float64(len(lines))*15 + 12
+		x := anchor.x + anchor.w/2 + 16
+		if note.pos == "left" {
+			x = anchor.x - anchor.w/2 - 16 - w
+		}
+		if note.pos == "over" {
+			x = anchor.x - w/2
+		}
+		y := anchor.y - h/2
+		scene.addRect(Rect{X: x, Y: y, W: w, H: h, RX: 4, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1})
+		for i, line := range lines {
+			scene.addText(Text{X: x + 10, Y: y + 17 + float64(i)*15, Content: line, Size: 10, Color: ColorText})
+		}
+		scene.Width = maxFloat(scene.Width, x+w+8)
+		scene.Height = maxFloat(scene.Height, y+h+8)
+	}
 }
 
 func parseStateDecl(body string) (id, label, typ string) {

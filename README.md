@@ -2,12 +2,23 @@
 
 **Mdssg** 是一个**纯 Go、零第三方依赖**的 Markdown 静态站点生成器。Markdown 解析、HTML 渲染、站点构建、标签/归档/RSS/sitemap、本地预览服务器全部使用 Go 标准库实现。
 
+完整文档位于 [`content/docs/`](content/docs/)，构建后对应站点的 `/posts/docs/`；本 README 只保留项目概览。
+
+## 目录
+
+- **开始**：[特性](#特性) · [环境](#环境) · [快速开始](#快速开始) · [命令](#命令)
+- **配置与内容**：[增量构建](#增量构建) · [配置](#配置) · [内容与 Front matter](#内容与-front-matter) · [输出结构](#输出结构)
+- **阅读体验**：[站点导航树](#站点导航树) · [页内目录与明暗主题](#页内目录与明暗主题) · [移动端适配](#移动端适配)
+- **扩展内容**：[页头与页脚 Markdown](#页头与页脚-markdown) · [Changelog 栏目](#changelog-栏目) · [原始 Markdown 与 agent](#原始-markdown-与-agent)
+- **输出格式**：[语法高亮](#语法高亮) · [PDF 下载](#pdf-下载) · [Mermaid 图表](#mermaid-图表) · [主题](#主题)
+- **构建与部署**：[部署](#部署) · [开发](#开发) · [安全](#安全)
+
 ## 特性
 
 - **AST 解析**：block 容器递归解析，inline 使用 delimiter stack；不使用正则拼接 Markdown
 - **Markdown**：ATX/Setext 标题、段落、引用、分割线、有序/无序/嵌套列表、任务列表、围栏/缩进代码块、GFM 表格、删除线、代码块高亮类名、链接/图片/引用式链接/自动链接、内联 HTML、转义、硬换行
 - **Front matter**：标题、日期、标签、草稿、摘要、slug、作者、自定义模板、任意扩展字段
-- **站点目录树**：文章页左侧按 `content/` 的真实目录层级生成导航树，当前文章与所属分组高亮；`side.md` 可选覆盖顺序与标题
+- **站点目录树**：文章页左侧按 `content/` 的真实目录层级生成导航树，当前文章与所属分组高亮；`side.md` 可完全覆盖
 - **页内 TOC**：根据文章 h2/h3 自动生成嵌套目录，宽屏时吸附在右侧，标题自带锚点
 - **明暗主题**：默认跟随系统，也可在页脚切换 Auto / Light / Dark，选择保存在 localStorage
 - **语法高亮**：内置零依赖高亮器，支持 Go、JavaScript/TypeScript、Python、Bash、JSON、YAML/TOML、HTML/XML、CSS、SQL、Rust、C/C++、Java、Diff 等；HTML 与 PDF 共用 token 颜色
@@ -16,9 +27,9 @@
 - **站点功能**：首页分页、`/posts/` 全站文章目录、文章页、标签云与标签页、按年归档、404、RSS 2.0、sitemap.xml、robots.txt
 - **页头/页脚 Markdown**：根目录 `header.md` / `footer.md` 渲染后插入全站页面顶部与底部
 - **Changelog 栏目**：读取 `CHANGELOG.md` 生成 `/changelog/` 页面，自动加入导航与 sitemap
-- **PDF 下载**：纯 Go 生成文章/Changelog 的 PDF，内嵌字体子集，阅读页提供 Download PDF 按钮
+- **PDF 下载**：纯 Go 生成文章/Changelog 的 PDF，拉丁正文、中文与代码分别使用无衬线/等宽/CJK 字体并子集嵌入，阅读页的 **Export** 菜单提供 Download PDF
 - **原始 Markdown 输出**：每篇文章和 Changelog 同时输出 `.md` 原文与 `/llms.txt` 索引，面向 agent / LLM
-- **响应式**：流式字号与间距、移动端折叠目录树/TOC、代码/表格/图表横向滚动、触控友好的主题切换
+- **响应式**：流式字号与间距、移动端折叠目录树/TOC、safe-area 刘海适配、约 44px 触控目标、代码/表格/图表横向滚动、随主题变化的 theme-color
 - **开发体验**：`serve` 监听内容/主题/静态资源变化自动重建，并注入浏览器自动刷新脚本
 - **增量构建**：`build -incremental` 跳过未变化的页面、PDF 与静态资源，并清理过期输出；`serve` 默认增量重建
 - **并行渲染**：页面模板由有界 worker pool 并行渲染（`build -jobs N`，默认 `GOMAXPROCS` 且最多 8），输出与串行构建一致
@@ -68,11 +79,24 @@ go run . build -incremental
 | --- | --- |
 | `mdssg init [dir] [-force]` | 初始化站点脚手架 |
 | `mdssg new "标题" [-config site.json]` | 在内容目录创建草稿文章 |
-| `mdssg build [-drafts] [-incremental] [-keep] [-o dir]` | 构建站点 |
+| `mdssg build [-drafts] [-incremental] [-keep] [-jobs n] [-o dir]` | 构建站点 |
 | `mdssg serve [-addr localhost:8080] [-drafts]` | 构建、预览并监听变化 |
 | `mdssg version` | 输出版本号 |
 
-通用参数：`-c` / `-config` 指定配置文件，默认 `site.json`。
+常用参数：
+
+| 参数 | 适用命令 | 说明 |
+| --- | --- | --- |
+| `-c` / `-config <path>` | 全部 | 配置文件路径，默认 `site.json` |
+| `-drafts` | `build`、`serve` | 包含 `draft: true` 的文章 |
+| `-incremental` | `build` | 复用未变化的输出并清理过期文件（隐含 `-keep`） |
+| `-keep` | `build` | 保留输出目录，不先清空 |
+| `-jobs <n>` | `build` | 并行渲染页面上限；默认 `GOMAXPROCS`，最多 8 |
+| `-o <dir>` | `build` | 临时覆盖 `outputDir` |
+| `-addr <addr>` | `serve` | 监听地址，默认 `localhost:8080` |
+| `-force` | `init` | 覆盖已存在的脚手架文件 |
+
+配置文件也可以放在其他位置：`mdssg build -config sites/blog.json`，其中相对路径都相对于该配置文件解析。
 
 ## 增量构建
 
@@ -112,11 +136,14 @@ built 4 post(s), 8 page(s), 1 PDF(s), 1 Markdown file(s), 11 cached in 83ms -> p
   "themeDir": "",
   "perPage": 10,
   "timezone": "Asia/Shanghai",
+  "mermaid": true,
+  "changelogFile": "CHANGELOG.md",
   "pdf": true,
   "markdown": true,
   "headerFile": "header.md",
   "footerFile": "footer.md",
-  "sideFile": "side.md"
+  "sideFile": "side.md",
+  "extra": {}
 }
 ```
 
@@ -126,7 +153,7 @@ built 4 post(s), 8 page(s), 1 PDF(s), 1 Markdown file(s), 11 cached in 83ms -> p
 | `baseURL` | `""` | 站点根地址，用于 canonical、RSS、sitemap；为空时跳过 sitemap |
 | `language` | `en` | `<html lang>` 与 RSS language |
 | `contentDir` | `content` | Markdown 内容目录 |
-| `outputDir` | `public` | 输出目录，构建前会清空 |
+| `outputDir` | `public` | 输出目录，构建前会清空（`-keep` 可保留） |
 | `staticDir` | `static` | 静态资源目录，内容复制到输出根目录 |
 | `themeDir` | `""` | 自定义主题目录；为空使用内置主题 |
 | `perPage` | `10` | 首页每页文章数 |
@@ -142,50 +169,6 @@ built 4 post(s), 8 page(s), 1 PDF(s), 1 Markdown file(s), 11 cached in 83ms -> p
 | `extra` | `{}` | 模板中可通过 `.Site.Extra` 读取 |
 
 列表排序规则：首页、`/posts/`、标签页和归档都按日期倒序；没有日期的文章排在最后；同日期按标题排序。
-
-## Changelog 栏目
-
-构建时会读取仓库根目录的 `CHANGELOG.md`（可用 `changelogFile` 修改），渲染到 `/changelog/`，并自动出现在导航和 sitemap 中。
-
-- 文件不存在时不会生成栏目
-- 设置 `"changelogFile": "-"` 可显式关闭
-- 支持 front matter 覆盖标题与描述；正文开头的 H1 会被去掉，避免与页面标题重复
-- 章节会生成页内 TOC，复用文章页布局
-
-## 原始 Markdown 与 agent
-
-构建时会为每篇文章和 Changelog 额外输出一份**原始 Markdown**（包含 front matter），供 agent / LLM 直接读取，无需解析 HTML：
-
-- 文章：`/posts/<slug>.md`
-- Changelog：`/changelog.md`
-- 索引：`/llms.txt`，按 `llms.txt` 约定列出标题、摘要和 `.md` 链接
-
-HTML 文章页会在 `<head>` 中输出 `<link rel="alternate" type="text/markdown">`，并在标题下方提供 **Raw Markdown** 按钮。设置 `"markdown": false` 可关闭这些输出与链接；增量构建会清理遗留的 `.md` 文件。
-
-## 页头与页脚 Markdown
-
-在站点根目录（与 `site.json` 同级）放置 `header.md` / `footer.md`，构建时会渲染成 HTML，插入到每个页面的 `<main>` 顶部和底部，列表页、文章页、标签页、归档页和 404 都会生效：
-
-```text
-my-site/
-├── site.json
-├── header.md      # 渲染在页面内容上方
-├── footer.md      # 渲染在页面内容下方
-└── content/
-```
-
-- 支持完整 Markdown 语法与行内 HTML，适合放公告、简介、备案号、友链等
-- 文件不存在时静默跳过，不影响构建
-- 可自定义路径或关闭（`-` / `none`）：
-
-```json
-{
-  "headerFile": "partials/banner.md",
-  "footerFile": "-"
-}
-```
-
-- 内容变化会使全站页面在增量构建中重新生成
 
 ## 内容与 Front matter
 
@@ -220,18 +203,30 @@ template: post.html
 正文……
 ```
 
-- 日期支持 `2026-12-08`、`2026-12-08 15:04`、RFC3339 等格式
-- 标签支持行内列表 `[a, b]` 或块列表：
+| 字段 | 格式 / 别名 | 说明 |
+| --- | --- | --- |
+| `title` | 字符串 | 文章标题；为空时用正文第一个标题，再退回文件名 |
+| `date` | `published`、`pubdate` | 发布日期；支持 `2026-12-08`、`2026-12-08 15:04`、RFC3339 等 |
+| `tags` | `tag`、`categories` | 行内列表 `[go, web]` 或块列表 |
+| `draft` | 布尔 | `true` / `yes` / `on` / `1` 视为草稿，默认不构建 |
+| `description` | `summary`、`excerpt` | 列表摘要与 meta description；为空时截取正文纯文本 |
+| `slug` | 字符串 | 覆盖由文件路径推导的 URL slug |
+| `author` | 字符串 | 文章作者，模板中可通过 `.Post.Author` 读取 |
+| `template` | `layout` | 自定义文章模板，如 `post.html` |
+| `toc` | 布尔 | `false` 关闭本文页内目录 |
+| 其他键 | 字符串或列表 | 存入 `.Post.Extra`，模板用 `.Post.Extra.author_note` 或 `{{ index .Post.Extra "author-note" }}` 读取 |
+
+补充规则：
+
+- 标签块列表写法：
   ```yaml
   tags:
     - go
     - markdown
   ```
 - 文件名以 `YYYY-MM-DD-` 开头时，日期和 slug 会自动推导
-- 未填写 `title` 时使用正文第一个标题；未填写 `description` 时自动截取正文纯文本
 - `draft: true` 的文章默认不构建，`-drafts` 可包含
-- `toc: false` 关闭该文章的页内目录（默认对 h2/h3 自动生成）
-- slug 冲突会导致构建失败
+- 重复 slug 会导致构建失败
 
 ## 输出结构
 
@@ -258,12 +253,35 @@ public/
 
 `static/` 项目目录中的文件会复制到输出根目录（可用于 favicon、图片、`CNAME` 等）。
 
-## 站点目录树与页内目录
+与订阅和 SEO 相关的文件：
 
-- 文章页左侧会自动生成站点目录树：按 `content/` 的真实目录层级分组，`content/guides/index.md` 的标题会作为该分组的名称；当前文章高亮，所属父级分组以路径色显示
-- 目录树只包含已发布文章，草稿不会出现
-- 宽屏（≥1280px）左侧目录树与右侧页内目录同时吸附；1100–1280px 目录树折叠到正文上方，页内目录仍吸附在右侧；窄屏下两者都是正文上方的折叠卡片
-- 在站点根目录放置 `side.md` 可以覆盖自动树，用嵌套列表控制顺序、标题和外部链接；文件不存在或列表为空时回退到自动树：
+- `feed.xml`：全站文章的 RSS 2.0；链接使用 `baseURL`，未设置时为相对路径
+- `sitemap.xml`：仅在设置 `baseURL` 时生成，包含首页分页、文章、标签、归档与 Changelog
+- `robots.txt`：允许全站抓取，并在设置 `baseURL` 时声明 sitemap 地址
+
+## 站点导航树
+
+文章页左侧的导航树默认按 `content/` 的真实目录结构生成，也可以用站点根目录的 `side.md` 完全覆盖。
+
+### 自动生成
+
+- 只包含已发布文章，`draft: true` 的草稿不会出现
+- `content/guides/index.md` 会成为 `guides` 分组的链接，并用它的 `title` 作为分组名
+- 其余目录名会转成可读标题，例如 `getting-started` → `Getting Started`
+- 同一层级先列子目录（按标题排序），再列直属文章（按站点日期倒序）
+- 层级来自源文件目录；即使 front matter 自定义了 `slug`，文章仍按原目录归档
+- 站点没有已发布文章时不渲染导航树
+
+### 用 side.md 覆盖
+
+在站点根目录（与 `site.json` 同级）放置 `side.md`，用嵌套 Markdown 列表描述整棵树：
+
+```text
+my-site/
+├── site.json
+├── side.md          # 可选：自定义目录树
+└── content/
+```
 
 ```markdown
 - [快速开始](/posts/guides/start/)
@@ -272,12 +290,94 @@ public/
   - [GitHub](https://github.com/example/repo)
 ```
 
-- 侧栏中与当前页面匹配的链接会加上 `aria-current="page"`，父级分组标记为 trail
-- 文章正文的 `h2` / `h3` 会自动生成嵌套页内目录；宽屏（≥1100px）时目录吸附在文章右侧，窄屏下显示为页面顶部的目录卡片
-- 所有标题都会带上唯一 `id` 和悬停显示的 `#` 锚点，支持页内跳转和外部深链
-- 单篇文章可在 front matter 中用 `toc: false` 关闭目录
-- 页脚的 **Auto / Light / Dark** 切换会写入 `localStorage`；Auto 模式通过 `prefers-color-scheme` 自动跟随系统，并在系统主题变化时即时响应
-- 主题变量集中在 `internal/site/theme/static/style.css` 的 `:root`、`:root[data-theme="dark"]` 和 `@media (prefers-color-scheme: dark)` 中
+- 只读取第一个顶层列表；嵌套列表变成子层级
+- 带链接的条目可点击；没有链接的条目作为分组标题
+- 当前页面对应的链接会加上 `aria-current="page"`，父级分组标记为 trail；匹配时忽略 `?`、`#`、末尾 `/` 和 `index.html`
+- 外部链接照常显示，但不会匹配当前页
+- 文件不存在、为空或没有列表时自动回退到目录树
+- 用 `"sideFile": "-"`（或 `"none"`）禁用覆盖，也可以指向其他路径：
+
+  ```json
+  { "sideFile": "partials/nav.md" }
+  ```
+
+- 导航树出现在文章页和 `/changelog/`，不会出现在首页、标签页、归档页等列表页
+
+### 布局与交互
+
+- **≥1280px**：目录树（左）+ 正文（中）+ 页内 TOC（右）三栏，树和 TOC 分别吸附
+- **1100–1279px**：目录树折叠为正文上方的一条，页内 TOC 仍在右侧
+- **<1100px**：两者都变成正文上方的折叠卡片；展开后限高并可独立滚动
+- 目录树和 TOC 的展开状态分别保存在 `localStorage` 的 `tree-open`、`toc-open`；目录树在 ≥1280px、TOC 在 ≥1100px 默认展开，更窄时默认折叠，用户手动切换后按记忆恢复
+
+## 页内目录与明暗主题
+
+### 页内目录
+
+- 文章正文的 `h2` / `h3` 会自动生成嵌套 TOC，并生成唯一 `id` 与悬停显示的 `#` 锚点，支持页内跳转和外部深链
+- 宽屏（≥1100px）吸附在正文右侧；窄屏显示为正文上方的折叠卡片
+- 所有标题的锚点都支持深链；单篇文章可在 front matter 中用 `toc: false` 关闭目录
+- `side.md` 只影响站点导航树，不影响页内 TOC
+
+### 明暗主题
+
+- 页脚的 **Auto / Light / Dark** 切换会写入 `localStorage`；Auto 模式通过 `prefers-color-scheme` 跟随系统，并在系统主题变化时即时响应
+- 移动端浏览器地址栏颜色通过 `theme-color` 跟随当前主题
+- 主题变量集中在 `internal/site/theme/static/style.css` 的 `:root`、`:root[data-theme="dark"]` 和 `@media (prefers-color-scheme: dark)` 中，可直接覆盖 `--fg`、`--bg`、`--accent`、`--border`、`--code-bg` 与 `--tok-*`
+
+## 移动端适配
+
+- `viewport` 使用 `viewport-fit=cover`，页头、正文和页脚通过 `env(safe-area-inset-*)` 避开刘海、圆角和底部手势区
+- 导航、目录树/TOC 摘要、文章列表、标签、分页、Export 菜单和主题切换在手机上扩展到约 44px 的触控高度；≤480px 时隐藏与站点标题重复的 Home 链接
+- 页脚版权与明暗切换在手机上保持一行，≤480px 隐藏「Built with」说明，避免换行
+- 目录树和页内目录在窄屏折叠，展开时限制在 70dvh 内并可独立滚动；正文使用 16px 字号，目录与标签链接改为整行可点
+- 代码块、表格和 Mermaid 图支持横向滚动；宽图在手机上保留 24rem 的最小宽度以保证标签可读；长标题、URL 和链接文本会在任意位置换行，避免页面横向溢出
+- `theme-color` 会随 Auto/Light/Dark 和系统配色更新移动端浏览器地址栏
+- `@media (hover: none)` 下标题锚点常显、复制按钮保持不透明，触屏用户也能发现这些操作
+
+## 页头与页脚 Markdown
+
+在站点根目录（与 `site.json` 同级）放置 `header.md` / `footer.md`，构建时会渲染成 HTML，插入到每个页面的 `<main>` 顶部和底部，列表页、文章页、标签页、归档页和 404 都会生效：
+
+```text
+my-site/
+├── site.json
+├── header.md      # 渲染在页面内容上方
+├── footer.md      # 渲染在页面内容下方
+└── content/
+```
+
+- 支持完整 Markdown 语法与行内 HTML，适合放公告、简介、备案号、友链等
+- 文件不存在时静默跳过，不影响构建
+- 可自定义路径或关闭（`-` / `none`）：
+
+```json
+{
+  "headerFile": "partials/banner.md",
+  "footerFile": "-"
+}
+```
+
+- 内容变化会使全站页面在增量构建中重新生成
+
+## Changelog 栏目
+
+构建时会读取仓库根目录的 `CHANGELOG.md`（可用 `changelogFile` 修改），渲染到 `/changelog/`，并自动出现在导航和 sitemap 中。
+
+- 文件不存在时不会生成栏目
+- 设置 `"changelogFile": "-"` 可显式关闭
+- 支持 front matter 覆盖标题与描述；正文开头的 H1 会被去掉，避免与页面标题重复
+- 章节会生成页内 TOC，复用文章页布局
+
+## 原始 Markdown 与 agent
+
+构建时会为每篇文章和 Changelog 额外输出一份**原始 Markdown**（包含 front matter），供 agent / LLM 直接读取，无需解析 HTML：
+
+- 文章：`/posts/<slug>.md`
+- Changelog：`/changelog.md`
+- 索引：`/llms.txt`，按 `llms.txt` 约定列出标题、摘要和 `.md` 链接
+
+HTML 文章页会在 `<head>` 中输出 `<link rel="alternate" type="text/markdown">`，并在标题下方的 **Export** 菜单中提供 Raw Markdown。设置 `"markdown": false` 可关闭这些输出与链接；增量构建会清理遗留的 `.md` 文件。
 
 ## 语法高亮
 
@@ -307,7 +407,7 @@ fmt.Println("hello")
 
 ## PDF 下载
 
-构建时会为每篇文章和 Changelog 生成 `/pdf/<slug>.pdf`，文章页标题区域会出现 **Download PDF** 按钮。
+构建时会为每篇文章和 Changelog 生成 `/pdf/<slug>.pdf`，文章页的 **Export** 菜单提供 Download PDF。
 
 - **纯 Go 实现**：自写 PDF 写入器、TrueType/TTC 解析、字体子集与 ToUnicode 映射，不依赖第三方 PDF 库，也不调用浏览器等外部工具
 - 自动探测系统中的 CJK 字体（文泉驿、Noto CJK、PingFang、微软雅黑等）；也可以显式指定：
@@ -320,7 +420,7 @@ fmt.Println("hello")
   ```
 
 - PDF 内嵌所用字形的子集，阅读端不需要安装字体；支持标题、正文、列表、代码块语法高亮、表格、页脚页码与按 h1/h2/h3 嵌套的 PDF 书签
-- `"pdf": false` 关闭导出；找不到可用 TTF/TTC 字体时自动跳过，页面不会显示下载按钮
+- `"pdf": false` 关闭导出；找不到可用 TTF/TTC 字体时自动跳过，Export 菜单只保留 Markdown 项
 - 输出位置：`public/pdf/<slug>.pdf`
 
 ## Mermaid 图表
@@ -415,7 +515,7 @@ gantt
 - 内联 SVG 会随 HTML 一起构建和增量缓存
 - 支持 Mermaid 顶部的 YAML front matter、`accTitle` / `accDescr` 和 `%%{init: ...}%%` 主题指令
 - 冻结 Mermaid 11.17.2；1665/1665 语料解析/渲染通过
-- Dagre 类型（flowchart / class / state / ER）以 **5% 归一化几何误差**为目标；非 Dagre 类型为结构/近似布局，已知偏差记录在 [`MERMAID_COMPAT.md`](MERMAID_COMPAT.md)
+- Dagre 类型（flowchart / class / state / ER）以 **5% 归一化几何误差**为目标；非 Dagre 类型为结构/近似布局，已知偏差记录在 [`MERMAID_COMPAT.md`](MERMAID_COMPAT.md)，几何/拓扑报告见 [`MERMAID_PARITY.md`](MERMAID_PARITY.md)
 - 官方参考 SVG 仅用于 dev-only 验证，产品运行时不加载 JS/CDN
 
 ```bash
@@ -434,12 +534,54 @@ mdssg build -jobs 4
 
 主题目录需要包含这些根模板：
 
-- `layout.html`：定义 `header`、`footer`、`postlist`、`pagination`
-- `index.html`、`post.html`、`tag.html`、`tags.html`、`archive.html`、`404.html`
+| 模板 | 用途 |
+| --- | --- |
+| `layout.html` | 定义公共 `header` / `footer`，以及 `postlist`、`pagination`、`navtree`、`toc` 子模板 |
+| `index.html` | 首页与分页 |
+| `post.html` | 文章页与 Changelog |
+| `posts.html` | `/posts/` 全站文章列表 |
+| `tag.html` / `tags.html` | 单个标签页与标签云 |
+| `archive.html` | 按年归档 |
+| `404.html` | 404 页面 |
 
-模板数据（`.Site`、`.Posts`、`.Post`、`.Tags`、`.Tag`、`.Years`、`.Pagination` 等）见 `internal/site/view.go`。主题的 `static/` 资源会复制到输出的 `/static/`，项目 `static/` 最后复制、可覆盖生成结果。
+常用模板数据：
+
+| 字段 | 说明 |
+| --- | --- |
+| `.Site` | 站点标题、描述、作者、语言、BaseURL、页头/页脚 HTML、`Extra` |
+| `.Post` | 当前文章；含 `TOC`、`ShowTOC`、`Content`、`Extra`、`PDFURL`、`MarkdownURL` 等 |
+| `.Nav` | 当前页的导航树 `[]*NavItem`；节点含 `Title`、`URL`、`Children`、`Active`、`Trail` |
+| `.Posts` / `.Tags` / `.Tag` / `.Years` / `.Pagination` | 列表页、标签页与归档页数据 |
+| `.PrevPost` / `.NextPost` | 上一篇 / 下一篇 |
+| `.Site.Extra` / `.Post.Extra` | `site.json` 的 `extra` 与 front matter 扩展字段 |
+
+完整结构见 `internal/site/view.go` 与 `internal/site/nav.go`。主题的 `static/` 资源会复制到输出的 `/static/`，项目 `static/` 最后复制、可覆盖生成结果。
+
+如果只想微调内置主题，不必复制完整模板：在项目 `static/style.css` 中覆盖 CSS 变量即可（它会覆盖主题的同名文件）。若完全自定义主题，记得在主题目录提供 `static/style.css`（以及其它静态资源）：
+
+```css
+:root {
+  --accent: #0f766e;
+  --max-width: 50rem;
+}
+```
+
+自定义主题缺少 `posts.html` 时会回退到 `index.html` 渲染 `/posts/` 列表。
+
+## 部署
+
+`public/` 是完整的静态站点，可以直接交给任意静态托管：
+
+- **GitHub Pages**：在 Actions 中执行 `mdssg build` 并发布 `public/`；`baseURL` 填 Pages 地址，自定义域名放到 `static/CNAME`
+- **Netlify / Cloudflare Pages / Vercel**：构建命令 `mdssg build`，发布目录 `public`
+- **Nginx / Caddy / S3 / OSS**：把 `public/` 作为站点根目录，并将 404 指向 `/404.html`
+- 构建只需要一个 Go 二进制，不需要 Node、数据库或服务端运行时
+- 站点资源使用 `/static/...` 绝对路径，默认按域名根路径部署；部署在子路径时需要调整主题中的路径
+- 只有设置 `baseURL` 才会生成 `sitemap.xml`；canonical、RSS 与 sitemap 中的绝对链接也依赖它
 
 ## 开发
+
+站点文档位于 `content/docs/`，根目录的 `side.md` 控制左侧目录树。修改后执行 `mise run build-site`（或 `go run . build`）即可重新生成；`mise run serve` 会在保存时自动重建。
 
 ```bash
 mise run check      # fmt + vet + test
@@ -465,6 +607,8 @@ internal/markdown/
   inline.go                 inline 解析器（delimiter stack、链接、自动链接）
   render.go                 AST → HTML
   text.go                   AST → 纯文本
+content/docs/                当前站点文档（入门、配置、写作、导航、主题、导出、Mermaid、部署）
+side.md                      站点目录树配置
 internal/site/
   config.go                 配置
   frontmatter.go            front matter（YAML 子集）
@@ -474,7 +618,13 @@ internal/site/
   feed.go                   RSS / sitemap
   server.go                 开发服务器与文件监听
   scaffold.go               init / new
+  nav.go                    站点导航树（自动生成 / side.md）
   theme/                    内嵌主题
 ```
 
-安全说明：为通过 Markdown 的 CommonMark 行为，原始 HTML 会原样输出；如果内容来源不可信，请先在构建流程中做净化。链接会过滤 `javascript:` 等危险 scheme。
+## 安全
+
+- 为保持 CommonMark 行为，Markdown 中的原始 HTML 会原样输出；内容来源不可信时，请先在构建流程中做净化
+- 链接会过滤 `javascript:` 等危险 scheme；Mermaid 在构建期渲染，不会在浏览器执行脚本
+- `build` 会清空 `outputDir`，配置加载时会校验它不能是项目根、内容目录或文件系统根目录，避免误删
+- 站点为纯静态输出，不包含服务端逻辑；如果部署在公开环境，请自行配置访问控制与备份

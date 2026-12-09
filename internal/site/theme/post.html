@@ -2,7 +2,7 @@
 <div class="post-layout{{if .Nav}} has-tree{{end}}{{if .Post.ShowTOC}} has-toc{{end}}">
 {{if .Nav}}
 <nav class="site-nav" aria-label="Site pages">
-<details class="site-tree" open>
+<details class="site-tree">
   <summary>All pages</summary>
   {{template "navtree" .Nav}}
 </details>
@@ -17,7 +17,15 @@
       {{if .Post.WordCount}}<span>{{.Post.WordCount}} words</span>{{end}}
     </p>
     {{if .Post.Tags}}<p class="tags">{{range .Post.Tags}}<a class="tag" href="{{.URL}}">{{.Name}}</a>{{end}}</p>{{end}}
-    {{if .Post.PDFURL}}<p class="pdf-download"><a class="pdf-button" href="{{.Post.PDFURL}}" download>Download PDF</a>{{if .Post.MarkdownURL}}<a class="pdf-button md-button" href="{{.Post.MarkdownURL}}" type="text/markdown">Raw Markdown</a>{{end}}</p>{{else if .Post.MarkdownURL}}<p class="pdf-download"><a class="pdf-button md-button" href="{{.Post.MarkdownURL}}" type="text/markdown">Raw Markdown</a></p>{{end}}
+    {{if or .Post.PDFURL .Post.MarkdownURL}}
+    <details class="post-actions">
+      <summary aria-label="Export options">Export</summary>
+      <div class="post-actions-menu">
+        {{if .Post.PDFURL}}<a href="{{.Post.PDFURL}}" download>Download PDF</a>{{end}}
+        {{if .Post.MarkdownURL}}<a href="{{.Post.MarkdownURL}}" type="text/markdown">Raw Markdown</a>{{end}}
+      </div>
+    </details>
+    {{end}}
   </header>
   <div class="content">{{.Post.Content}}</div>
   {{if or .PrevPost .NextPost}}
@@ -28,7 +36,7 @@
   {{end}}
 </article>
 {{if .Post.ShowTOC}}
-<details class="toc" open aria-label="Table of contents">
+<details class="toc" aria-label="Table of contents">
   <summary>On this page</summary>
   {{template "toc" .Post.TOC}}
 </details>

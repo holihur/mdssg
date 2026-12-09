@@ -839,7 +839,7 @@ func TestEdgeLabelBreakTag(t *testing.T) {
 	if strings.Contains(labels, "<br") {
 		t.Fatalf("edge break tag leaked: %s", labels)
 	}
-	if !strings.Contains(labels, "Two line edge comment") {
+	if !strings.Contains(labels, "Two line") || !strings.Contains(labels, "edge comment") {
 		t.Fatalf("edge label missing: %s", labels)
 	}
 }
@@ -870,5 +870,62 @@ func TestTimelineEventsAreIndependent(t *testing.T) {
 	}
 	if strings.Contains(labels, " · ") {
 		t.Fatalf("timeline events were merged: %s", labels)
+	}
+}
+
+func TestFlowchartMultilineMarkdownLabels(t *testing.T) {
+	scene := mustRender(t, "flowchart LR\nsubgraph \"One\"\n  a(\"`The **cat**\n  in the hat`\") -- \"edge label\" --> b{{\"`The **dog** in the hog`\"}}\nend\n")
+	if len(scene.Nodes) != 2 || len(scene.Edges) != 1 {
+		t.Fatalf("multiline flowchart nodes/edges = %d/%d, want 2/1: %+v", len(scene.Nodes), len(scene.Edges), scene.Nodes)
+	}
+	labels := sceneLabels(scene)
+	for _, want := range []string{"The cat", "in the hat", "The dog in the hog", "edge label"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing multiline label %q in %s", want, labels)
+		}
+	}
+}
+
+func TestStateNotesAndInlineComments(t *testing.T) {
+	scene := mustRender(t, `stateDiagram-v2
+State1: The state with a note
+note right of State1
+  Important information
+  notes.
+end note
+State1 --> State2 %% another comment
+note left of State2 : left note
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Important information", "notes.", "left note"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing state note %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, "%%") || strings.Contains(labels, "Important information! You can write") {
+		t.Errorf("state note/comment leaked as state text: %s", labels)
+	}
+	if len(scene.Nodes) != 2 {
+		t.Fatalf("state nodes = %d, want 2 (notes are not states): %+v", len(scene.Nodes), scene.Nodes)
+	}
+}
+
+func TestMindmapShapeDelimiters(t *testing.T) {
+	for _, src := range []string{"mindmap\nid{{I am a hexagon}}\n", "mindmap\nid))I am a bang((\n"} {
+		scene := mustRender(t, src)
+		labels := sceneLabels(scene)
+		if strings.Contains(labels, "{{") || strings.Contains(labels, "}}") || strings.Contains(labels, "))") || strings.Contains(labels, "((") {
+			t.Errorf("mindmap shape delimiter leaked: %s", labels)
+		}
+	}
+}
+
+func TestWardleyInlineComments(t *testing.T) {
+	scene := mustRender(t, "wardley-beta\ncomponent Infrastructure [0.30, 0.20] %% comment\ncomponent Product [0.70, 0.60]\n")
+	if len(scene.Nodes) != 2 {
+		t.Fatalf("wardley components = %d, want 2: %+v", len(scene.Nodes), scene.Nodes)
+	}
+	if strings.Contains(sceneLabels(scene), "%%") {
+		t.Fatalf("wardley comment leaked: %s", sceneLabels(scene))
 	}
 }

@@ -1128,3 +1128,51 @@ func TestSideNavOverridesGeneratedTree(t *testing.T) {
 		}
 	}
 }
+
+func TestMobileHeadAndStyles(t *testing.T) {
+	dir := t.TempDir()
+	siteJSON := filepath.Join(dir, "site.json")
+	writeTestFile(t, siteJSON, `{"title":"Mobile","baseURL":""}`)
+	writeTestFile(t, filepath.Join(dir, "content", "p.md"), "---\ntitle: P\n---\n\n## Section\n\nBody.\n")
+
+	cfg, err := LoadConfig(siteJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildSite(cfg, BuildOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "posts", "p", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`content="width=device-width, initial-scale=1, viewport-fit=cover"`,
+		`name="theme-color"`,
+		`class="nav-home"`,
+		`class="footer-credit"`,
+		`class="post-actions"`,
+		`class="post-actions-menu"`,
+	} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("page missing %q", want)
+		}
+	}
+
+	css, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "static", "style.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"safe-area-inset-left",
+		"min-height: 2.75rem",
+		"max-width: 640px",
+		"@media (hover: none)",
+		".post-actions-menu",
+		".credit-built",
+	} {
+		if !strings.Contains(string(css), want) {
+			t.Errorf("style.css missing %q", want)
+		}
+	}
+}
