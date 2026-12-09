@@ -506,7 +506,7 @@ func TestERDiagram(t *testing.T) {
 		labels = append(labels, txt.Content)
 	}
 	joined := strings.Join(labels, "|")
-	for _, want := range []string{"CUSTOMER", "ORDER", "string name", "int orderNumber PK", "places"} {
+	for _, want := range []string{"CUSTOMER", "ORDER", "string  name", "int  orderNumber  PK", "places"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in %q", want, joined)
 		}

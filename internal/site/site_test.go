@@ -396,7 +396,7 @@ func TestMermaidRendering(t *testing.T) {
 	}
 }
 
-func TestMermaidUnsupportedFallsBack(t *testing.T) {
+func TestMermaidUnsupportedFailsBuild(t *testing.T) {
 	dir := t.TempDir()
 	siteJSON := filepath.Join(dir, "site.json")
 	writeTestFile(t, siteJSON, `{"title":"Mermaid","baseURL":""}`)
@@ -405,19 +405,9 @@ func TestMermaidUnsupportedFallsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BuildSite(cfg, BuildOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	page, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "posts", "pie", "index.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	html := string(page)
-	if strings.Contains(html, `class="mermaid-diagram"`) {
-		t.Error("unsupported diagram should not render an SVG figure")
-	}
-	if !strings.Contains(html, `<pre class="mermaid-source"><code class="language-mermaid">unknownDiagram`) {
-		t.Error("unsupported diagram should fall back to a code block")
+	_, err = BuildSite(cfg, BuildOptions{})
+	if err == nil || !strings.Contains(err.Error(), "unsupported Mermaid diagram type") {
+		t.Fatalf("unsupported Mermaid should fail the build with a diagnostic, got %v", err)
 	}
 }
 

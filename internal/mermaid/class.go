@@ -17,6 +17,7 @@ type classInfo struct {
 	members    []string
 	classes    []string
 	style      flowStyle
+	link       string
 	order      int
 	w, h       float64
 	headerH    float64
@@ -63,6 +64,36 @@ func parseClass(src string) (*Scene, error) {
 		}
 		if strings.HasPrefix(lower, "classdiagram") || strings.HasPrefix(lower, "direction ") ||
 			strings.HasPrefix(lower, "note ") {
+			continue
+		}
+		if strings.HasPrefix(line, "<<") {
+			if end := strings.Index(line, ">>"); end > 2 {
+				ann := strings.TrimSpace(line[2:end])
+				name := strings.TrimSpace(line[end+2:])
+				if name != "" {
+					p.class(name).annotation = ann
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "link ") || strings.HasPrefix(lower, "click ") {
+			rest := strings.TrimSpace(line[strings.IndexByte(line, ' ')+1:])
+			fields := strings.Fields(rest)
+			if len(fields) > 0 {
+				name := fields[0]
+				url := ""
+				if i := strings.IndexByte(rest, '"'); i >= 0 {
+					if j := strings.IndexByte(rest[i+1:], '"'); j >= 0 {
+						url = rest[i+1 : i+1+j]
+					}
+				}
+				if url == "" && len(fields) > 1 {
+					url = strings.Trim(fields[1], `"'`)
+				}
+				if c := p.classes[name]; c != nil {
+					c.link = url
+				}
+			}
 			continue
 		}
 		if strings.HasPrefix(lower, "classdef ") {
@@ -129,6 +160,16 @@ func parseClass(src string) (*Scene, error) {
 			rest, label := splitClassLabel(rest)
 			if strings.HasPrefix(rest, "`") {
 				p.class(strings.Trim(rest, "`"))
+				continue
+			}
+			if idx := strings.Index(rest, "<<"); idx > 0 {
+				ann := ""
+				if end := strings.Index(rest[idx:], ">>"); end >= 0 {
+					ann = strings.TrimSpace(rest[idx+2 : idx+end])
+				}
+				c := p.class(strings.TrimSpace(rest[:idx]))
+				c.annotation = ann
+				c.namespace = p.namespace
 				continue
 			}
 			fields := strings.Fields(rest)
@@ -375,7 +416,7 @@ func (p *classParser) layout() *Scene {
 		if c.annotation != "" {
 			nameY = top + 36
 		}
-		s.addText(Text{X: left + 12, Y: nameY, Content: c.label, Size: 13, Bold: true, Color: ColorText, ColorHex: c.style.text})
+		s.addText(Text{X: left + 12, Y: nameY, Content: c.label, Size: 13, Bold: true, Color: ColorText, ColorHex: c.style.text, Href: c.link})
 		for i, member := range c.members {
 			if member == "" {
 				continue

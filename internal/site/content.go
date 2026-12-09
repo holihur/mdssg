@@ -202,6 +202,10 @@ func parsePost(cfg *Config, contentRoot, path, src string) (*Post, error) {
 		showTOC = *fm.TOC && len(toc) > 0
 	}
 
+	content, err := renderMermaidHTML(doc.HTML(), cfg.MermaidEnabled())
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	post := &Post{
 		Title:       title,
 		Slug:        slug,
@@ -215,7 +219,7 @@ func parsePost(cfg *Config, contentRoot, path, src string) (*Post, error) {
 		Extra:       fm.Extra,
 		SourcePath:  path,
 		Markdown:    body,
-		Content:     template.HTML(renderMermaidHTML(doc.HTML(), cfg.MermaidEnabled())),
+		Content:     template.HTML(content),
 		TOC:         toc,
 		ShowTOC:     showTOC,
 		Plain:       plain,
@@ -408,6 +412,10 @@ func loadChangelog(cfg *Config) (*Post, bool, error) {
 		description = summarize(plain, 200)
 	}
 	toc := markdown.TOCLevels(doc, 2, 3)
+	content, err := renderMermaidHTML(doc.HTML(), cfg.MermaidEnabled())
+	if err != nil {
+		return nil, false, fmt.Errorf("%s: %w", path, err)
+	}
 
 	post := &Post{
 		Title:       title,
@@ -416,7 +424,7 @@ func loadChangelog(cfg *Config) (*Post, bool, error) {
 		Description: description,
 		SourcePath:  path,
 		Markdown:    body,
-		Content:     template.HTML(renderMermaidHTML(doc.HTML(), cfg.MermaidEnabled())),
+		Content:     template.HTML(content),
 		TOC:         toc,
 		ShowTOC:     len(toc) > 0,
 		Plain:       plain,

@@ -81,6 +81,7 @@ const (
 )
 
 type flowEdge struct {
+	id         string
 	from, to   *flowNode
 	label      string
 	style      edgeStyle
@@ -147,6 +148,9 @@ func parseFlowchart(src, direction string) (*Scene, error) {
 		if strings.HasPrefix(lower, "acctitle") {
 			continue
 		}
+		if isEdgeMetadataLine(line) {
+			continue
+		}
 		if handleStyleLine(p, line) {
 			continue
 		}
@@ -195,7 +199,7 @@ func handleStyleLine(p *flowParser, line string) bool {
 		class := fields[len(fields)-1]
 		for _, group := range strings.Split(strings.Join(fields[:len(fields)-1], " "), ",") {
 			for _, name := range strings.Fields(group) {
-				if n := p.node(name); n != nil {
+				if n := p.nodes[name]; n != nil {
 					n.classes = append(n.classes, class)
 				}
 			}
@@ -695,6 +699,36 @@ func validFlowID(id string) bool {
 	return !strings.ContainsAny(id, "!@#$%^&*()[]{}|,;")
 }
 
+func parseEdgeID(s string, pos int) (string, int, bool) {
+	pos = skipSpace(s, pos)
+	start := pos
+	for pos < len(s) && s[pos] != '@' && !strings.HasPrefix(s[pos:], "-->") &&
+		!strings.HasPrefix(s[pos:], "==>") && !strings.HasPrefix(s[pos:], "-.->") {
+		pos++
+	}
+	if pos >= len(s) || s[pos] != '@' {
+		return "", start, false
+	}
+	id := strings.TrimSpace(s[start:pos])
+	if id == "" {
+		return "", start, false
+	}
+	pos++
+	if pos < len(s) && (strings.HasPrefix(s[pos:], "-->") || strings.HasPrefix(s[pos:], "==>") || strings.HasPrefix(s[pos:], "-.->") || strings.HasPrefix(s[pos:], "--")) {
+		return id, pos, true
+	}
+	return "", start, false
+}
+
+func isEdgeMetadataLine(line string) bool {
+	i := strings.Index(line, "@{")
+	if i <= 0 {
+		return false
+	}
+	body := strings.ToLower(line[i+2:])
+	return strings.Contains(body, "animation:") || strings.Contains(body, "curve:")
+}
+
 func flowHeadID(line string) string {
 	line = strings.TrimSpace(line)
 	start := 0
@@ -733,6 +767,10 @@ func (p *flowParser) parseStatement(line string, allowDangling bool) error {
 	}
 	pos = p.applyInlineClass(line, pos, first)
 	for {
+		edgeID, afterID, hasID := parseEdgeID(line, pos)
+		if hasID {
+			pos = afterID
+		}
 		edge, next, ok := p.parseEdge(line, pos)
 		if !ok {
 			return nil
@@ -753,6 +791,7 @@ func (p *flowParser) parseStatement(line string, allowDangling bool) error {
 		if st, ok := p.linkStyles[len(p.edges)]; ok {
 			edge.styleProps = st
 		}
+		edge.id = edgeID
 		p.edges = append(p.edges, &edge)
 		// Multi-target syntax: A --> B & C.
 		for {

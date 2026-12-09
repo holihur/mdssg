@@ -84,7 +84,7 @@ func parseER(src string) (*Scene, error) {
 					break
 				}
 				if attr != "" && !strings.HasPrefix(attr, "%%") {
-					n.attrs = append(n.attrs, unquote(attr))
+					n.attrs = append(n.attrs, formatERAttr(attr))
 				}
 			}
 			continue
@@ -207,6 +207,47 @@ func erCardSymbol(s string) string {
 		return "|{"
 	}
 	return s
+}
+
+func formatERAttr(s string) string {
+	fields := splitERFields(s)
+	for i := range fields {
+		fields[i] = strings.Trim(fields[i], `"'`)
+	}
+	return strings.Join(fields, "  ")
+}
+
+func splitERFields(s string) []string {
+	var out []string
+	var b strings.Builder
+	quote := byte(0)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			b.WriteByte(c)
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			b.WriteByte(c)
+			continue
+		}
+		if c == ' ' || c == '\t' {
+			if strings.TrimSpace(b.String()) != "" {
+				out = append(out, b.String())
+				b.Reset()
+			}
+			continue
+		}
+		b.WriteByte(c)
+	}
+	if strings.TrimSpace(b.String()) != "" {
+		out = append(out, b.String())
+	}
+	return out
 }
 
 func parseEntityName(raw string) (string, string) {

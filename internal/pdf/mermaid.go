@@ -2,6 +2,7 @@ package pdf
 
 import (
 	"fmt"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -20,6 +21,8 @@ func (l *layout) codeBlockNode(n *markdown.Node, x, width float64) {
 			if scene, err := mermaid.Render(n.Literal); err == nil {
 				l.diagram(scene, x, width)
 				return
+			} else {
+				log.Printf("warning: mermaid PDF render: %v", err)
 			}
 		}
 	}

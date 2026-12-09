@@ -90,10 +90,10 @@ go run ./cmd/mermaidparity -src diagram.mmd -ref diagram.svg -tol 0.05
 ./tools/mermaid-parity.sh /tmp/parity-flowchart -tol 0.05
 ```
 
-Sampled official references (10 diagrams per type) currently report
-**node/edge/label counts 40/40**, **flowchart/class/ER connectivity 40/40**
+Sampled official references (10–11 diagrams per type) currently report
+**node/edge/label counts 41/41**, **flowchart/class/ER connectivity 41/41**
 (state SVG edge ids do not encode endpoints, so state is checked by counts
-and labels), and **24/40 within 5%** geometry. Documented deviations:
+and labels), and **25/41 within 5%** geometry. Documented deviations:
 
 - flowchart with long LR edge labels: 6.6%
 - class diagrams with multiple inheritance/notes: 5.5–69.7%
@@ -106,6 +106,8 @@ and labels), and **24/40 within 5%** geometry. Documented deviations:
   use structural/approximate layouts
 - complex block nesting/spans, dense gantt constraints and some non-Dagre
   metadata are rendered structurally rather than pixel-identically
+- the three `...` placeholder entries in the frozen corpus render as empty
+  placeholder scenes
 - official icon packs, HTML label layout and ELK-specific geometry are
   approximated (icons static/vendored; HTML degrades to text in PDF; ELK uses
   Dagre)

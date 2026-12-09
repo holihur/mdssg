@@ -1066,3 +1066,75 @@ func TestUnclosedSyntaxDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestFlowchartEdgeIDs(t *testing.T) {
+	scene := mustRender(t, "flowchart LR\nA e1@--> B\nA e2@==> C\ne1@{ animation: fast }\n")
+	if len(scene.Nodes) != 3 || len(scene.Edges) != 2 {
+		t.Fatalf("edge-id nodes/edges = %d/%d, want 3/2: %+v", len(scene.Nodes), len(scene.Edges), scene.Nodes)
+	}
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "e1") || strings.Contains(labels, "e2") {
+		t.Fatalf("edge ids leaked as nodes: %s", labels)
+	}
+}
+
+func TestSequenceParticipantMetadata(t *testing.T) {
+	scene := mustRender(t, `sequenceDiagram
+participant API@{ "type": "boundary", "alias": "Internal Name" } as External Name
+participant DB@{ "type": "database", "alias": "Internal DB" }
+API->>DB: Query
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"External Name", "Internal DB", "Query"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing participant metadata label %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, "@{") || strings.Contains(labels, "type") {
+		t.Fatalf("participant metadata leaked: %s", labels)
+	}
+	if len(scene.Ellipses) < 2 {
+		t.Fatalf("database participant shape missing: ellipses=%d", len(scene.Ellipses))
+	}
+}
+
+func TestClassAnnotationsAndLinks(t *testing.T) {
+	scene := mustRender(t, `classDiagram
+class Shape
+<<interface>> Shape
+class Vehicle <<abstract>>
+link Shape "https://example.com" "tooltip"
+click Vehicle href "https://example.org"
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"interface", "abstract"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing class annotation %q in %s", want, labels)
+		}
+	}
+	if len(scene.Texts) == 0 {
+		t.Fatal("empty class scene")
+	}
+	svg := scene.SVG()
+	if !strings.Contains(svg, `href="https://example.com"`) || !strings.Contains(svg, `href="https://example.org"`) {
+		t.Fatalf("class links missing from SVG: %s", svg)
+	}
+}
+
+func TestERAttributeComments(t *testing.T) {
+	scene := mustRender(t, `erDiagram
+PERSON {
+  string driversLicense PK "The license #"
+  string(99) firstName "Only 99 characters are allowed"
+}
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"string  driversLicense  PK  The license #", "string(99)  firstName  Only 99 characters are allowed"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing ER attribute %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, `"`) {
+		t.Fatalf("ER attribute quotes leaked: %s", labels)
+	}
+}

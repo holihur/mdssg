@@ -9,6 +9,7 @@ import (
 type seqParticipant struct {
 	id    string
 	label string
+	shape string
 	order int
 	w     float64
 	x     float64
@@ -156,17 +157,59 @@ func (p *seqParser) startBox(line string) {
 
 func (p *seqParser) addDeclaration(line string) {
 	rest := strings.TrimSpace(line[strings.IndexByte(line, ' ')+1:])
+	id, label, shape := rest, rest, ""
 	if i := strings.Index(rest, "@{"); i >= 0 {
-		rest = strings.TrimSpace(rest[:i])
-	}
-	id, label := rest, rest
-	if idx := strings.Index(strings.ToLower(rest), " as "); idx >= 0 {
+		id = strings.TrimSpace(rest[:i])
+		label = id
+		meta := ""
+		if j := strings.Index(rest[i:], "}"); j >= 0 {
+			meta = rest[i+2 : i+j]
+			rest = strings.TrimSpace(rest[i+j+1:])
+		}
+		shape = seqMetaValue(meta, "type")
+		if alias := seqMetaValue(meta, "alias"); alias != "" {
+			label = alias
+		}
+		if idx := strings.Index(strings.ToLower(rest), "as "); idx >= 0 {
+			label = strings.TrimSpace(rest[idx+3:])
+		}
+	} else if idx := strings.Index(strings.ToLower(rest), " as "); idx >= 0 {
 		id = strings.TrimSpace(rest[:idx])
 		label = strings.TrimSpace(rest[idx+4:])
 	}
+	id = unquote(strings.TrimSpace(id))
+	if id == "" {
+		id = label
+	}
 	pt := p.participant(id)
 	pt.label = cleanVisibleText(unquote(label))
+	pt.shape = strings.ToLower(shape)
 	p.byName[pt.label] = pt
+	p.byName[id] = pt
+}
+
+func seqMetaValue(meta, key string) string {
+	needle := `"` + key + `"`
+	idx := strings.Index(meta, needle)
+	if idx < 0 {
+		return ""
+	}
+	rest := meta[idx+len(needle):]
+	colon := strings.IndexByte(rest, ':')
+	if colon < 0 {
+		return ""
+	}
+	rest = strings.TrimSpace(rest[colon+1:])
+	if len(rest) >= 2 && (rest[0] == '"' || rest[0] == '\'') {
+		q := rest[0]
+		if end := strings.IndexByte(rest[1:], q); end >= 0 {
+			return rest[1 : 1+end]
+		}
+	}
+	if end := strings.IndexAny(rest, ",}"); end >= 0 {
+		rest = rest[:end]
+	}
+	return strings.TrimSpace(rest)
 }
 
 func (p *seqParser) addNote(line string) {
@@ -461,13 +504,22 @@ func (p *seqParser) layout() *Scene {
 	var lifelines []Line
 	var boxes []Rect
 	var labels []Text
+	var ellipses []Ellipse
 	for _, pt := range p.participants {
-		boxes = append(boxes, Rect{X: pt.x - pt.w/2, Y: margin, W: pt.w, H: headerH, RX: 4, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
+		rx := 4.0
+		if pt.shape == "boundary" || pt.shape == "control" || pt.shape == "queue" || pt.shape == "collections" {
+			rx = headerH / 2
+		}
+		boxes = append(boxes, Rect{X: pt.x - pt.w/2, Y: margin, W: pt.w, H: headerH, RX: rx, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
+		if pt.shape == "database" {
+			ellipses = append(ellipses, Ellipse{CX: pt.x, CY: margin + 6, RX: pt.w / 2, RY: 6, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
+			ellipses = append(ellipses, Ellipse{CX: pt.x, CY: margin + headerH - 4, RX: pt.w / 2, RY: 6, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
+		}
 		labels = append(labels, Text{X: pt.x, Y: margin + headerH/2 + 13*0.35, Content: cleanVisibleText(pt.label), Size: fontSize, Anchor: AnchorMiddle, Bold: true, Color: ColorText})
 		lifelines = append(lifelines, Line{X1: pt.x, Y1: margin + headerH, X2: pt.x, Y2: height - 10, Stroke: ColorBorder, Width: 1, Dash: []float64{4, 4}})
 	}
 
-	prefix := &Scene{Lines: lifelines, Rects: boxes}
+	prefix := &Scene{Lines: lifelines, Rects: boxes, Ellipses: ellipses}
 	for _, b := range p.boxes {
 		if len(b.participants) == 0 {
 			continue

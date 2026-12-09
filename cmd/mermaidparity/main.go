@@ -20,7 +20,7 @@ type refNode struct {
 
 var (
 	viewBoxRE  = regexp.MustCompile(`viewBox="([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)"`)
-	edgeIDRE   = regexp.MustCompile(`id="(?:my-svg-)?((?:L[_-]|id_|edge\d+)[^"]*)"`)
+	edgeIDRE   = regexp.MustCompile(`id="(?:my-svg-)?((?:L[_-]|id_|edge\d+|e\d+)[^"]*)"`)
 	edgeTailRE = regexp.MustCompile(`_\d+$`)
 	edgeLblRE  = regexp.MustCompile(`(?s)<g[^>]*class="edgeLabel"[^>]*>(.*?)</g>`)
 	erEdgeRE   = regexp.MustCompile(`^id_entity-(.+?)-\d+_entity-(.+?)-\d+_\d+$`)
