@@ -30,16 +30,23 @@ func parseKanban(src string) (*Scene, error) {
 		if strings.HasPrefix(lower, "style ") || strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "class ") {
 			continue
 		}
-		if strings.Contains(trim, "@{") {
-			inMeta = true
-			if strings.HasSuffix(trim, "}") {
-				inMeta = false
-			}
-			continue
+		hasMeta := strings.Contains(trim, "@{")
+		base := trim
+		if hasMeta {
+			base = strings.TrimSpace(trim[:strings.Index(trim, "@{")])
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " \t"))
-		label := kanbanLabel(trim)
+		label := kanbanLabel(base)
+		if hasMeta && !strings.Contains(base, "[") {
+			label = ""
+		}
 		if label == "" {
+			if hasMeta {
+				inMeta = true
+				if strings.HasSuffix(trim, "}") {
+					inMeta = false
+				}
+			}
 			continue
 		}
 		isColumn := len(cols) == 0 || columnIndent < 0 || indent <= columnIndent
@@ -48,6 +55,12 @@ func parseKanban(src string) (*Scene, error) {
 			columnIndent = indent
 		} else if len(cols) > 0 {
 			cols[len(cols)-1].cards = append(cols[len(cols)-1].cards, label)
+		}
+		if hasMeta {
+			inMeta = true
+			if strings.HasSuffix(trim, "}") {
+				inMeta = false
+			}
 		}
 	}
 	if len(cols) == 0 {

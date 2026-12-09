@@ -1297,3 +1297,54 @@ func TestGitGraphInitMainBranch(t *testing.T) {
 		t.Fatalf("init mainBranchName ignored: %s", labels)
 	}
 }
+
+func TestKanbanInlineMetadataCard(t *testing.T) {
+	scene := mustRender(t, "kanban\ntodo[Todo]\n  id3[Update Database Function]@{ ticket: MC-2037, assigned: 'knsv' }\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Todo", "Update Database Function"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing kanban card %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, "ticket") {
+		t.Fatalf("kanban metadata leaked: %s", labels)
+	}
+}
+
+func TestXYChartPointLabelsAndAxisTitle(t *testing.T) {
+	scene := mustRender(t, "xychart\nx-axis \"Date\" [\"Apr 2022\", \"Feb 2023\"]\ny-axis \"Parameters\" 0 --> 600\nline [540 \"PaLM\", 65 \"LLaMA-65B\"]\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Date", "Parameters", "PaLM", "LLaMA-65B"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing xychart label %q in %s", want, labels)
+		}
+	}
+}
+
+func TestWardleyPipelineAndLabeledLinks(t *testing.T) {
+	scene := mustRender(t, "wardley-beta\ncomponent Database [0.40, 0.60]\npipeline Database {\n component \"File System\" [0.25]\n component \"SQL DB\" [0.50]\n}\ncomponent Cache [0.65, 0.45]\nCache +'backup'> Database\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"File System", "SQL DB", "Cache", "Database", "backup"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing wardley label %q in %s", want, labels)
+		}
+	}
+}
+
+func TestBlockRoundedLabels(t *testing.T) {
+	scene := mustRender(t, "block\nid1(\"Start\")-->id2(\"Stop\")\n")
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "Start") || !strings.Contains(labels, "Stop") {
+		t.Fatalf("block rounded labels missing: %s", labels)
+	}
+	if strings.Contains(labels, "id1") || strings.Contains(labels, "id2") {
+		t.Fatalf("block ids leaked instead of labels: %s", labels)
+	}
+}
+
+func TestC4DeploymentTypeFields(t *testing.T) {
+	scene := mustRender(t, "C4Deployment\nDeployment_Node(mob, \"Customer's mobile device\", \"Apple IOS or Android\") {\n Container(mobile, \"Mobile App\", \"Xamarin\", \"desc\")\n}\n")
+	if !strings.Contains(sceneLabels(scene), "Apple IOS or Android") {
+		t.Fatalf("C4 deployment type missing: %s", sceneLabels(scene))
+	}
+}

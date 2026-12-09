@@ -59,6 +59,9 @@ func parseC4(src string) (*Scene, error) {
 				if len(args) > 1 && args[1] != "" {
 					label = unquote(args[1])
 				}
+				if len(args) > 2 && strings.TrimSpace(args[2]) != "" {
+					label += " — " + unquote(args[2])
+				}
 				c := &flowCluster{id: "__sg_" + id, title: label}
 				if len(stack) > 0 {
 					c.parent = stack[len(stack)-1].id

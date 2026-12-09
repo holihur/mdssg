@@ -7,13 +7,15 @@ import (
 )
 
 type xySeries struct {
-	name string
-	vals []float64
-	bar  bool
+	name   string
+	vals   []float64
+	labels []string
+	bar    bool
 }
 
 func parseXYChart(src string) (*Scene, error) {
 	title := ""
+	xLabel := ""
 	yLabel := ""
 	var categories []string
 	var series []xySeries
@@ -31,9 +33,13 @@ func parseXYChart(src string) (*Scene, error) {
 			title = unquote(strings.TrimSpace(line[6:]))
 		case strings.HasPrefix(lower, "x-axis "):
 			body := strings.TrimSpace(line[7:])
-			if open := strings.IndexByte(body, '['); open >= 0 {
-				if close := strings.IndexByte(body, ']'); close > open {
-					for _, p := range strings.Split(body[open+1:close], ",") {
+			if i := strings.IndexByte(body, '['); i >= 0 {
+				prefix := strings.TrimSpace(body[:i])
+				if prefix != "" {
+					xLabel = unquote(prefix)
+				}
+				if close := strings.IndexByte(body[i:], ']'); close >= 0 {
+					for _, p := range strings.Split(body[i+1:i+close], ",") {
 						categories = append(categories, strings.Trim(unquote(strings.TrimSpace(p)), `"'`))
 					}
 				}
@@ -64,18 +70,37 @@ func parseXYChart(src string) (*Scene, error) {
 					body = strings.TrimSpace(body[end+2:])
 				}
 			}
+			if open := strings.IndexByte(body, '['); open >= 0 {
+				if close := strings.IndexByte(body[open:], ']'); close >= 0 {
+					body = body[open+1 : open+close]
+				}
+			}
 			body = strings.TrimSpace(strings.Trim(body, "[]"))
 			var vals []float64
+			var labels []string
 			for _, p := range strings.Split(body, ",") {
-				if v, err := strconv.ParseFloat(strings.TrimSpace(p), 64); err == nil {
+				p = strings.TrimSpace(p)
+				if p == "" {
+					continue
+				}
+				valText := p
+				label := ""
+				if q := strings.IndexAny(p, "\"'"); q >= 0 {
+					valText = strings.TrimSpace(p[:q])
+					if end := strings.IndexByte(p[q+1:], p[q]); end >= 0 {
+						label = p[q+1 : q+1+end]
+					}
+				}
+				if v, err := strconv.ParseFloat(strings.TrimSpace(valText), 64); err == nil {
 					vals = append(vals, v)
+					labels = append(labels, label)
 					if v > yMax {
 						yMax = v
 					}
 				}
 			}
 			if len(vals) > 0 {
-				series = append(series, xySeries{name: name, vals: vals, bar: bar})
+				series = append(series, xySeries{name: name, vals: vals, labels: labels, bar: bar})
 			}
 		}
 	}
@@ -110,6 +135,9 @@ func parseXYChart(src string) (*Scene, error) {
 	if yLabel != "" {
 		scene.addText(Text{X: 16, Y: top + chartH/2, Content: yLabel, Size: 10, Anchor: AnchorMiddle, Color: ColorMuted, Rotate: -90})
 	}
+	if xLabel != "" {
+		scene.addText(Text{X: left + chartW/2, Y: bottom + 34, Content: xLabel, Size: 10, Anchor: AnchorMiddle, Color: ColorMuted})
+	}
 	for i := 0; i <= 4; i++ {
 		y := top + chartH*float64(i)/4
 		scene.addLine(Line{X1: left, Y1: y, X2: left + chartW, Y2: y, Stroke: ColorBorder, Width: 0.6, Dash: []float64{3, 4}})
@@ -143,6 +171,9 @@ func parseXYChart(src string) (*Scene, error) {
 				h := (v - yMin) / (yMax - yMin) * chartH
 				w := slot * 0.6 / float64(maxInt(1, barSeries))
 				scene.addRect(Rect{X: left + slot*float64(i) + slot*0.2 + offset, Y: bottom - h, W: w, H: h, RX: 2, Fill: ColorSurface, FillHex: color, Stroke: ColorBorder, StrokeSize: 1})
+				if i < len(s.labels) && s.labels[i] != "" {
+					scene.addText(Text{X: left + slot*(float64(i)+0.5) + offset + w/2, Y: bottom - h - 4, Content: s.labels[i], Size: 8, Anchor: AnchorMiddle, Color: ColorText})
+				}
 			}
 			barIdx++
 		} else if len(s.vals) >= 2 {
@@ -153,6 +184,14 @@ func parseXYChart(src string) (*Scene, error) {
 				y2 := bottom - (s.vals[i+1]-yMin)/(yMax-yMin)*chartH
 				scene.addLine(Line{X1: x1, Y1: y1, X2: x2, Y2: y2, Stroke: ColorSurfaceAlt, StrokeHex: color, Width: 1.8})
 			}
+			for i, v := range s.vals {
+				if i >= n || i >= len(s.labels) || s.labels[i] == "" {
+					continue
+				}
+				x := left + slot*(float64(i)+0.5)
+				y := bottom - (v-yMin)/(yMax-yMin)*chartH
+				scene.addText(Text{X: x, Y: y - 6, Content: s.labels[i], Size: 8, Anchor: AnchorMiddle, Color: ColorText})
+			}
 		}
 		if s.name != "" {
 			scene.addLine(Line{X1: left + chartW - 110, Y1: legendY - 4, X2: left + chartW - 94, Y2: legendY - 4, Stroke: ColorSurfaceAlt, StrokeHex: color, Width: 2})
@@ -161,7 +200,7 @@ func parseXYChart(src string) (*Scene, error) {
 		}
 	}
 	scene.Width = left + chartW + margin
-	scene.Height = bottom + 40
+	scene.Height = bottom + 52
 	scene.fit()
 	return scene, nil
 }

@@ -11,7 +11,9 @@ func parseWardley(src string) (*Scene, error) {
 		x, y float64
 	}
 	var comps []comp
-	var links [][2]string
+	type link struct{ from, to, label string }
+	var links []link
+	inPipeline := false
 	type evolveMark struct {
 		name string
 		x    float64
@@ -29,6 +31,14 @@ func parseWardley(src string) (*Scene, error) {
 			continue
 		}
 		lower := strings.ToLower(line)
+		if strings.HasPrefix(lower, "pipeline ") {
+			inPipeline = true
+			continue
+		}
+		if inPipeline && line == "}" {
+			inPipeline = false
+			continue
+		}
 		switch {
 		case strings.HasPrefix(lower, "title "):
 			title = unquote(strings.TrimSpace(line[6:]))
@@ -41,11 +51,11 @@ func parseWardley(src string) (*Scene, error) {
 			name := unquote(strings.TrimSpace(body[:open]))
 			nums := strings.Trim(body[open:], "[]")
 			parts := strings.Split(nums, ",")
-			if len(parts) != 2 {
-				continue
-			}
 			x, _ := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
-			y, _ := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+			y := 0.5
+			if len(parts) > 1 {
+				y, _ = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+			}
 			comps = append(comps, comp{name: name, x: x, y: y})
 		case strings.HasPrefix(lower, "evolve "):
 			rest := strings.TrimSpace(line[len("evolve "):])
@@ -68,13 +78,33 @@ func parseWardley(src string) (*Scene, error) {
 					notes = append(notes, noteMark{text: text, x: x, y: y})
 				}
 			}
+		case strings.Contains(line, "+'"):
+			if start := strings.Index(line, "+'"); start > 0 {
+				if end := strings.Index(line[start+2:], "'>"); end >= 0 {
+					label := line[start+2 : start+2+end]
+					rest := strings.TrimSpace(line[start+2+end+2:])
+					links = append(links, link{from: strings.TrimSpace(line[:start]), to: rest, label: label})
+					continue
+				}
+			}
+			if strings.Contains(line, "->") || strings.Contains(line, "→") {
+				sep := "->"
+				if strings.Contains(line, "→") {
+					sep = "→"
+				}
+				parts := strings.SplitN(line, sep, 2)
+				links = append(links, link{from: strings.TrimSpace(parts[0]), to: strings.TrimSpace(parts[1])})
+			}
+		case strings.Contains(line, "+>"):
+			parts := strings.SplitN(line, "+>", 2)
+			links = append(links, link{from: strings.TrimSpace(parts[0]), to: strings.TrimSpace(parts[1])})
 		case strings.Contains(line, "->"), strings.Contains(line, "→"):
 			sep := "->"
 			if strings.Contains(line, "→") {
 				sep = "→"
 			}
 			parts := strings.SplitN(line, sep, 2)
-			links = append(links, [2]string{strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])})
+			links = append(links, link{from: strings.TrimSpace(parts[0]), to: strings.TrimSpace(parts[1])})
 		}
 	}
 	if len(comps) == 0 && title == "" {
@@ -100,10 +130,13 @@ func parseWardley(src string) (*Scene, error) {
 		scene.addText(Text{X: p.X + 8, Y: p.Y + 4, Content: c.name, Size: 10, Color: ColorText})
 	}
 	for _, l := range links {
-		a, ok1 := pos[strings.ToLower(l[0])]
-		b, ok2 := pos[strings.ToLower(l[1])]
+		a, ok1 := pos[strings.ToLower(l.from)]
+		b, ok2 := pos[strings.ToLower(l.to)]
 		if ok1 && ok2 {
 			scene.addLine(Line{X1: a.X, Y1: a.Y, X2: b.X, Y2: b.Y, Stroke: ColorMuted, Width: 1})
+			if l.label != "" {
+				scene.lineLabel(l.label, (a.X+b.X)/2, (a.Y+b.Y)/2, 9)
+			}
 		}
 	}
 	for _, e := range evolves {

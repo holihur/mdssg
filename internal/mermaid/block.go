@@ -105,6 +105,8 @@ func parseBlock(src string) (*Scene, error) {
 				return nil, diagnose("block", i+1, "edge is missing a source or target")
 			}
 			from, to := p.node(left), p.node(right)
+			_, _, _ = p.parseNodeRef(leftPart, 0)
+			_, _, _ = p.parseNodeRef(strings.TrimSpace(line[idx+3:]), 0)
 			from.shape, to.shape = shapeRect, shapeRect
 			p.edges = append(p.edges, &flowEdge{from: from, to: to, label: label, arrow: true})
 			continue
