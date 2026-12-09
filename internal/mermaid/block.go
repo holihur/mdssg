@@ -19,6 +19,9 @@ func parseBlock(src string) (*Scene, error) {
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
 		}
+		if strings.HasPrefix(line, "!!!") || strings.HasPrefix(line, "@@@") {
+			return nil, diagnose("block", i+1, "invalid block statement %q", line)
+		}
 		lower := strings.ToLower(line)
 		if lower == "block" || strings.HasPrefix(lower, "block-beta") {
 			if !seenHeader {

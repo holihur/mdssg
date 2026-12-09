@@ -133,7 +133,9 @@ func parseTree(src string) (*Scene, error) {
 		if label == "" {
 			continue
 		}
-		if strings.HasPrefix(strings.TrimSpace(label), ")))") {
+		if strings.HasPrefix(strings.TrimSpace(label), ")))") ||
+			strings.HasPrefix(strings.TrimSpace(label), "!!!") ||
+			strings.HasPrefix(strings.TrimSpace(label), "@@@") {
 			return nil, diagnose("mindmap", li+1, "invalid mindmap node %q", label)
 		}
 		n := &treeNode{label: label, depth: indent}

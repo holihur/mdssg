@@ -15,7 +15,7 @@ func parseQuadrant(src string) (*Scene, error) {
 		x, y float64
 	}
 	var points []point
-	for _, raw := range strings.Split(src, "\n") {
+	for lineNo, raw := range strings.Split(src, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
@@ -30,6 +30,8 @@ func parseQuadrant(src string) (*Scene, error) {
 			xLow, xHigh = splitAxis(line[7:], "Low", "High")
 		case strings.HasPrefix(lower, "y-axis "):
 			yLow, yHigh = splitAxis(line[7:], "Low", "High")
+		case strings.HasPrefix(lower, "classdef "), strings.HasPrefix(lower, "style "):
+			continue
 		case strings.HasPrefix(lower, "quadrant-"):
 			rest := strings.TrimSpace(line[len("quadrant-"):])
 			fields := strings.Fields(rest)
@@ -40,9 +42,10 @@ func parseQuadrant(src string) (*Scene, error) {
 			}
 		default:
 			name, x, y, ok := parseQuadrantPoint(line)
-			if ok {
-				points = append(points, point{name: name, x: x, y: y})
+			if !ok {
+				return nil, diagnose("quadrantChart", lineNo+1, "invalid quadrant point %q", line)
 			}
+			points = append(points, point{name: name, x: x, y: y})
 		}
 	}
 	const (

@@ -18,6 +18,7 @@ func parseZenUML(src string) (*Scene, error) {
 	}
 	var participants []string
 	seen := map[string]bool{}
+	display := map[string]string{}
 	var messages []message
 	var frames []frame
 	var open []frame
@@ -30,6 +31,9 @@ func parseZenUML(src string) (*Scene, error) {
 		if !seen[name] {
 			seen[name] = true
 			participants = append(participants, name)
+		}
+		if display[name] == "" {
+			display[name] = name
 		}
 	}
 	closeFrame := func() {
@@ -52,6 +56,30 @@ func parseZenUML(src string) (*Scene, error) {
 		}
 		if strings.HasPrefix(lower, "title ") {
 			title = unquote(strings.TrimSpace(line[6:]))
+			continue
+		}
+		if strings.HasPrefix(line, "@") {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				ensure(fields[len(fields)-1])
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "new ") {
+			rest := strings.TrimSpace(line[4:])
+			if open := strings.IndexByte(rest, '('); open >= 0 {
+				rest = rest[:open]
+			}
+			ensure(unquote(rest))
+			continue
+		}
+		if idx := strings.Index(strings.ToLower(line), " as "); idx > 0 {
+			id := strings.TrimSpace(line[:idx])
+			label := unquote(strings.TrimSpace(line[idx+4:]))
+			ensure(id)
+			if label != "" {
+				display[id] = label
+			}
 			continue
 		}
 		if line == "}" {
@@ -114,8 +142,12 @@ func parseZenUML(src string) (*Scene, error) {
 		index[p] = i
 		x := margin + float64(i)*colW + colW/2
 		scene.addRect(Rect{X: x - 65, Y: y, W: 130, H: 30, RX: 4, Fill: ColorSurface, Stroke: ColorBorder, StrokeSize: 1.2})
-		scene.addText(Text{X: x, Y: y + 19, Content: p, Size: 12, Bold: true, Anchor: AnchorMiddle, Color: ColorText})
-		scene.Nodes = append(scene.Nodes, SceneNode{ID: p, Label: p, X: x, Y: y + 15, W: 130, H: 30})
+		label := display[p]
+		if label == "" {
+			label = p
+		}
+		scene.addText(Text{X: x, Y: y + 19, Content: label, Size: 12, Bold: true, Anchor: AnchorMiddle, Color: ColorText})
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: p, Label: label, X: x, Y: y + 15, W: 130, H: 30})
 	}
 	bottom := y + 30 + float64(len(messages)+2)*rowH + 20
 	for _, p := range participants {

@@ -1176,7 +1176,7 @@ func TestInvalidMermaidFailsBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BuildSite(cfg, BuildOptions{}); err == nil || !strings.Contains(err.Error(), "invalid syntax") {
+	if _, err := BuildSite(cfg, BuildOptions{}); err == nil || !(strings.Contains(err.Error(), "inherited") || strings.Contains(err.Error(), "invalid syntax") || strings.Contains(err.Error(), "unrecognised")) {
 		t.Fatalf("invalid Mermaid should fail the build with a diagnostic, got %v", err)
 	}
 }

@@ -42,9 +42,6 @@ func Render(src string) (scene *Scene, err error) {
 		return nil, diagnose("", line, "empty Mermaid source")
 	}
 	typ := strings.ToLower(fields[0])
-	if gl, gt := garbageLine(body); gl > 0 {
-		return nil, diagnose(diagType(typ), gl, "invalid syntax %q", gt)
-	}
 	if verr := validateDiagramSyntax(typ, body); verr != nil {
 		return nil, verr
 	}

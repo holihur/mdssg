@@ -8,6 +8,7 @@ import (
 
 type ganttTask struct {
 	id        string
+	line      int
 	name      string
 	section   string
 	start     time.Time
@@ -31,7 +32,7 @@ func parseGantt(src string) (*Scene, error) {
 	axisFormat := ""
 	excludeWeekend := false
 	for lineNo, raw := range strings.Split(src, "\n") {
-		line := strings.TrimSpace(raw)
+		line := stripMermaidComment(strings.TrimSpace(raw))
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
 		}
@@ -68,7 +69,8 @@ func parseGantt(src string) (*Scene, error) {
 			for i := range parts {
 				parts[i] = strings.TrimSpace(parts[i])
 			}
-			t := ganttTask{name: name, section: section}
+			t := ganttTask{name: name, section: section, line: lineNo}
+			badDate := false
 			for _, p := range parts {
 				switch {
 				case p == "done":
@@ -83,7 +85,7 @@ func parseGantt(src string) (*Scene, error) {
 					t.after = strings.Fields(strings.TrimSpace(p[6:]))
 				case strings.HasPrefix(p, "until "):
 					t.until = strings.TrimSpace(p[6:])
-				case strings.HasSuffix(p, "d") || strings.HasSuffix(p, "w") || strings.HasSuffix(p, "h") || strings.HasSuffix(p, "m"):
+				case strings.HasSuffix(p, "d") || strings.HasSuffix(p, "w") || strings.HasSuffix(p, "h") || strings.HasSuffix(p, "m") || strings.HasSuffix(p, "s"):
 					t.durText = p
 				case isDateText(p):
 					if t.startText == "" {
@@ -92,10 +94,16 @@ func parseGantt(src string) (*Scene, error) {
 						t.endText = p
 					}
 				default:
+					if looksGanttDate(p) {
+						badDate = true
+					}
 					if t.id == "" && p != "" {
 						t.id = p
 					}
 				}
+			}
+			if badDate {
+				return nil, diagnose("gantt", lineNo+1, "task %q has an invalid date", t.name)
 			}
 			tasks = append(tasks, t)
 		}
@@ -138,7 +146,7 @@ func parseGantt(src string) (*Scene, error) {
 					}
 				}
 			}
-			if t.start.IsZero() && t.durText != "" && i > 0 {
+			if t.start.IsZero() && i > 0 && (t.durText != "" || t.until != "") {
 				t.start = tasks[i-1].end
 				changed = true
 			}
@@ -176,6 +184,11 @@ func parseGantt(src string) (*Scene, error) {
 				t.end = t.start.Add(24 * time.Hour)
 			}
 			valid = append(valid, t)
+		}
+	}
+	for _, t := range tasks {
+		if t.start.IsZero() {
+			return nil, diagnose("gantt", t.line, "task %q has an invalid date or dependency", t.name)
 		}
 	}
 	tasks = valid
@@ -281,6 +294,19 @@ func addGanttDuration(start time.Time, s string, excludeWeekend bool) time.Time 
 	return out
 }
 
+func looksGanttDate(s string) bool {
+	if len(s) < 6 {
+		return false
+	}
+	digits := 0
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			digits++
+		}
+	}
+	return digits >= 4 && (strings.ContainsAny(s, "-/") || strings.Contains(s, ":"))
+}
+
 func ganttLayout(format string) string {
 	format = strings.TrimSpace(format)
 	format = strings.ReplaceAll(format, "YYYY", "2006")
@@ -308,8 +334,18 @@ func parseGanttTime(s, layout string) (time.Time, bool) {
 }
 
 func isDateText(s string) bool {
-	_, ok := parseGanttTime(s, "2006-01-02")
-	return ok
+	s = strings.TrimSpace(s)
+	if len(s) == 4 {
+		if _, err := strconv.Atoi(s); err == nil {
+			return true
+		}
+	}
+	for _, layout := range []string{"2006-01-02", "2006"} {
+		if _, ok := parseGanttTime(s, layout); ok {
+			return true
+		}
+	}
+	return false
 }
 
 func parseDuration(s string) time.Duration {
@@ -328,6 +364,8 @@ func parseDuration(s string) time.Duration {
 		return time.Duration(n) * 7 * 24 * time.Hour
 	case 'h':
 		return time.Duration(n) * time.Hour
+	case 's':
+		return time.Duration(n) * time.Second
 	default:
 		return time.Duration(n) * 24 * time.Hour
 	}

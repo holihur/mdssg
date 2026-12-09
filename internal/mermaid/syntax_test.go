@@ -1194,3 +1194,45 @@ func TestGarbageTokensInsideLabelsAreValid(t *testing.T) {
 		t.Fatalf("valid class note was rejected: %s", sceneLabels(scene))
 	}
 }
+
+func TestValidExclamationLabels(t *testing.T) {
+	cases := []string{
+		"sequenceDiagram\nAlice->>Bob: Fix!!! the bug\n",
+		"stateDiagram-v2\nA --> B : Fix!!! the bug\n",
+		"timeline\n2024 : Fix!!! the bug\n",
+		"mindmap\nroot\n  Fix!!! the bug\n",
+	}
+	for _, src := range cases {
+		if _, err := Render(src); err != nil {
+			t.Errorf("valid label rejected: %q: %v", src, err)
+		}
+	}
+}
+
+func TestZenUMLAnnotationsAliasesAndNew(t *testing.T) {
+	scene := mustRender(t, `zenuml
+@Actor Alice
+@Database Bob
+A as AliasA
+new Worker(with, args)
+Alice->Bob: Hi
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Alice", "Bob", "AliasA", "Worker"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing ZenUML label %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, "@Actor") || strings.Contains(labels, "@Database") {
+		t.Fatalf("ZenUML annotation leaked: %s", labels)
+	}
+}
+
+func TestQuadrantAndGanttInvalidSyntax(t *testing.T) {
+	if _, err := Render("quadrantChart\nPoint A: [nope, nope]\n"); err == nil {
+		t.Error("invalid quadrant point should fail")
+	}
+	if _, err := Render("gantt\nTask : 2024-99-99, 2d\n"); err == nil {
+		t.Error("invalid gantt date should fail")
+	}
+}
