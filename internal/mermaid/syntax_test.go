@@ -929,3 +929,51 @@ func TestWardleyInlineComments(t *testing.T) {
 		t.Fatalf("wardley comment leaked: %s", sceneLabels(scene))
 	}
 }
+
+func TestERSubgraphs(t *testing.T) {
+	scene := mustRender(t, `erDiagram
+subgraph title1
+  A1 ||--|| A2 : links
+end
+subgraph title2
+  B1 ||--|| B2 : links
+end
+subgraph title3
+  C1 ||--|| C2 : links
+end
+title1 ||--|| title2 : links
+title2 ||--|| title3 : links
+title2 ||--|| C2 : links
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"title1", "title2", "title3", "A1", "A2", "B1", "C1", "C2"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing ER subgraph label %q in %s", want, labels)
+		}
+	}
+	for _, bad := range []string{"subgraph title1", "subgraph", "end"} {
+		if strings.Contains(labels, bad) {
+			t.Errorf("ER subgraph syntax leaked %q: %s", bad, labels)
+		}
+	}
+	if len(scene.Nodes) != 6 {
+		t.Fatalf("ER subgraph entities = %d, want 6: %+v", len(scene.Nodes), scene.Nodes)
+	}
+	if len(scene.Edges) != 6 {
+		t.Fatalf("ER subgraph edges = %d, want 6", len(scene.Edges))
+	}
+	// Nested subgraphs must not become entities either.
+	nested := mustRender(t, `erDiagram
+subgraph outer
+  subgraph inner
+    P
+  end
+  P ||--o{ Q : has
+end
+`)
+	for _, n := range nested.Nodes {
+		if strings.HasPrefix(n.Label, "subgraph") || n.Label == "end" {
+			t.Fatalf("nested ER subgraph leaked entity %q", n.Label)
+		}
+	}
+}

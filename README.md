@@ -497,7 +497,7 @@ gantt
 - sequenceDiagram：参与者、激活条、loop/alt/opt/par/critical/break、autonumber、Note、create/destroy
 - classDiagram：成员、注解、命名空间、继承/组合/聚合/依赖、基数
 - stateDiagram / stateDiagram-v2：复合状态、fork/join/choice、start/end
-- erDiagram：实体、属性、基数与关系标记
+- erDiagram：实体、属性、基数与关系标记、subgraph 分组与嵌套
 - gantt、journey、timeline、gitGraph、kanban
 - pie、quadrantChart、xychart、sankey、treemap、radar、packet
 - mindmap、treeview、block、architecture、requirement、C4、railroad、ishikawa、swimlane、wardley、eventmodeling、zenuml、cynefin、venn

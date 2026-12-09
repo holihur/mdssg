@@ -24,6 +24,7 @@ func parseER(src string) (*Scene, error) {
 		linkStyles:  make(map[int]flowStyle),
 	}
 	lines := strings.Split(src, "\n")
+	var stack []*flowCluster
 	for i := 0; i < len(lines); i++ {
 		line := strings.TrimSpace(lines[i])
 		if line == "" || strings.HasPrefix(line, "%%") {
@@ -31,6 +32,32 @@ func parseER(src string) (*Scene, error) {
 		}
 		lower := strings.ToLower(line)
 		if strings.HasPrefix(lower, "erdiagram") || strings.HasPrefix(lower, "direction ") {
+			continue
+		}
+		if strings.HasPrefix(lower, "subgraph ") {
+			title := unquote(strings.TrimSpace(line[len("subgraph "):]))
+			if title == "" {
+				continue
+			}
+			c := &flowCluster{id: "__sg_" + sanitizeID(title), title: title}
+			if len(stack) > 0 {
+				c.parent = stack[len(stack)-1].id
+			}
+			c.node = &flowNode{id: c.id, label: title, shape: shapeRect, cluster: c, parent: c.parent, order: len(p.order)}
+			p.clusters = append(p.clusters, c)
+			p.clusterByID[title] = c
+			p.clusterByID[c.id] = c
+			p.nodes[c.id] = c.node
+			p.order = append(p.order, c.node)
+			stack = append(stack, c)
+			p.stack = stack
+			continue
+		}
+		if line == "end" {
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+				p.stack = stack
+			}
 			continue
 		}
 		if strings.HasPrefix(lower, "classdef ") || strings.HasPrefix(lower, "class ") || strings.HasPrefix(lower, "style ") {
