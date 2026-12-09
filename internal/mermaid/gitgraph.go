@@ -44,6 +44,17 @@ func parseGitGraph(src, mainBranch string) (*Scene, error) {
 				b.lastY = y
 				b.has = true
 			}
+		case strings.HasPrefix(lower, "cherry-pick "):
+			label, tag, typ := parseCommitAttrs(line)
+			if label == "" {
+				label = gitRef(line[len("cherry-pick "):])
+			}
+			y += 44
+			commits = append(commits, gitCommit{branch: cur, y: y, label: label, tag: tag, typ: typ})
+			if b := byName[cur]; b != nil {
+				b.lastY = y
+				b.has = true
+			}
 		case strings.HasPrefix(lower, "branch "):
 			name := gitRef(line[len("branch "):])
 			if byName[name] == nil {
@@ -58,8 +69,9 @@ func parseGitGraph(src, mainBranch string) (*Scene, error) {
 			}
 		case strings.HasPrefix(lower, "merge "):
 			name := gitRef(line[len("merge "):])
+			label, tag, typ := parseCommitAttrs(line)
 			y += 44
-			commits = append(commits, gitCommit{branch: cur, y: y, merge: name})
+			commits = append(commits, gitCommit{branch: cur, y: y, merge: name, label: label, tag: tag, typ: typ})
 			if b := byName[cur]; b != nil {
 				b.lastY = y
 				b.has = true

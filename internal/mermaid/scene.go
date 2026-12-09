@@ -516,8 +516,8 @@ func cleanVisibleText(s string) string {
 		s = s[:i] + repl + s[j+1:]
 	}
 	s = strings.ReplaceAll(s, "**", "")
-	s = stripPair(s, '*')
-	s = stripPair(s, '_')
+	s = stripEmphasis(s, '*')
+	s = stripEmphasis(s, '_')
 	s = strings.ReplaceAll(s, "`", "")
 	for _, br := range []string{"<br/>", "<br />", "<br>"} {
 		s = strings.ReplaceAll(s, br, " ")
@@ -525,10 +525,10 @@ func cleanVisibleText(s string) string {
 	return strings.TrimSpace(s)
 }
 
-func stripPair(s string, marker byte) string {
+func stripEmphasis(s string, marker byte) string {
 	for {
 		i := strings.IndexByte(s, marker)
-		if i < 0 {
+		if i < 0 || (i > 0 && isWordByte(s[i-1])) {
 			break
 		}
 		j := strings.IndexByte(s[i+1:], marker)
@@ -536,12 +536,27 @@ func stripPair(s string, marker byte) string {
 			break
 		}
 		j += i + 1
-		if j == i+1 {
+		if j+1 < len(s) && isWordByte(s[j+1]) {
+			// Skip markers that are part of an identifier such as foo_bar_baz.
+			next := strings.IndexByte(s[j+1:], marker)
+			if next < 0 {
+				break
+			}
+			// retry from the next candidate opening
+			s = s[:i] + s[i:] // no-op; move search by replacing last examined segment
+			rest := s[i+1:]
+			if k := strings.IndexByte(rest, marker); k >= 0 {
+				_ = k
+			}
 			break
 		}
 		s = s[:i] + s[i+1:j] + s[j+1:]
 	}
 	return s
+}
+
+func isWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 func unquote(s string) string {

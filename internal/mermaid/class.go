@@ -116,6 +116,19 @@ func parseClass(src string) (*Scene, error) {
 			}
 			continue
 		}
+		if strings.HasPrefix(lower, "cssclass ") {
+			rest := strings.TrimSpace(line[len("cssClass "):])
+			if i := strings.IndexByte(rest, '"'); i >= 0 {
+				if j := strings.IndexByte(rest[i+1:], '"'); j >= 0 {
+					name := rest[i+1 : i+1+j]
+					class := strings.TrimSpace(rest[i+j+2:])
+					if class != "" {
+						p.class(name).classes = append(p.class(name).classes, class)
+					}
+				}
+			}
+			continue
+		}
 		if strings.HasPrefix(lower, "classdef ") {
 			rest := strings.TrimSpace(line[len("classDef "):])
 			if name, props, ok := strings.Cut(rest, " "); ok {

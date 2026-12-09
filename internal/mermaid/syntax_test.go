@@ -1236,3 +1236,64 @@ func TestQuadrantAndGanttInvalidSyntax(t *testing.T) {
 		t.Error("invalid gantt date should fail")
 	}
 }
+
+func TestClassCSSClass(t *testing.T) {
+	scene := mustRender(t, "classDiagram\nclass Animal\ncssClass \"Animal\" highlight\nclassDef highlight fill:#f96\n")
+	found := false
+	for _, r := range scene.Rects {
+		if r.FillHex == "#f96" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("cssClass style not applied")
+	}
+}
+
+func TestTimelinePeriodWithoutEvent(t *testing.T) {
+	scene := mustRender(t, "timeline\ntitle T\n2002\n2004 : Facebook\n")
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "2002") || !strings.Contains(labels, "Facebook") {
+		t.Fatalf("timeline period missing: %s", labels)
+	}
+}
+
+func TestERSubgraphAliasTitle(t *testing.T) {
+	scene := mustRender(t, "erDiagram\nsubgraph id1 [title 1]\nCUSTOMER\nend\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "id1 [") {
+		t.Fatalf("ER subgraph title leaked id/brackets: %s", labels)
+	}
+	if !strings.Contains(labels, "title 1") {
+		t.Fatalf("ER subgraph title missing: %s", labels)
+	}
+}
+
+func TestGitMergeCherryPickAndBranchUnderscores(t *testing.T) {
+	scene := mustRender(t, `gitGraph
+commit id: "1"
+branch very_nice_feature
+checkout very_nice_feature
+commit id: "2"
+checkout main
+merge very_nice_feature id: "customID" tag: "customTag" type: REVERSE
+cherry-pick id: "MERGE" parent: "2"
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"very_nice_feature", "customID", "customTag", "MERGE"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing gitGraph label %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, "verynicefeature") {
+		t.Fatalf("branch underscores were stripped: %s", labels)
+	}
+}
+
+func TestGitGraphInitMainBranch(t *testing.T) {
+	scene := mustRender(t, "%%{init: {'gitGraph': {'mainBranchName': 'develop'}}}%%\ngitGraph\ncommit\n")
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "develop") || strings.Contains(labels, "main") {
+		t.Fatalf("init mainBranchName ignored: %s", labels)
+	}
+}

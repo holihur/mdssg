@@ -149,6 +149,9 @@ func parseInit(s string, pre *Preamble) {
 			}
 		}
 	}
+	if v := initValue(s, "mainBranchName"); v != "" {
+		pre.MainBranch = v
+	}
 	// Theme variable names used by Mermaid's default/base themes. Only values
 	// that map onto our semantic roles are consumed later.
 	for _, key := range []string{

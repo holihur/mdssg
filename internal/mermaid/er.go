@@ -35,17 +35,26 @@ func parseER(src string) (*Scene, error) {
 			continue
 		}
 		if strings.HasPrefix(lower, "subgraph ") {
-			title := unquote(strings.TrimSpace(line[len("subgraph "):]))
-			if title == "" {
+			rest := strings.TrimSpace(line[len("subgraph "):])
+			id, title := rest, rest
+			if open := strings.IndexByte(rest, '['); open > 0 {
+				if close := strings.LastIndexByte(rest, ']'); close > open {
+					id = strings.TrimSpace(rest[:open])
+					title = unquote(strings.TrimSpace(rest[open+1 : close]))
+				}
+			} else {
+				title = unquote(title)
+			}
+			if id == "" || title == "" {
 				continue
 			}
-			c := &flowCluster{id: "__sg_" + sanitizeID(title), title: title}
+			c := &flowCluster{id: "__sg_" + sanitizeID(id), title: title}
 			if len(stack) > 0 {
 				c.parent = stack[len(stack)-1].id
 			}
 			c.node = &flowNode{id: c.id, label: title, shape: shapeRect, cluster: c, parent: c.parent, order: len(p.order)}
 			p.clusters = append(p.clusters, c)
-			p.clusterByID[title] = c
+			p.clusterByID[id] = c
 			p.clusterByID[c.id] = c
 			p.nodes[c.id] = c.node
 			p.order = append(p.order, c.node)

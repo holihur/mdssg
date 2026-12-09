@@ -61,7 +61,7 @@ func validateSequenceSyntax(src string) error {
 }
 
 func validateClassSyntax(src string) error {
-	known := []string{"classdiagram", "class ", "classdef ", "style ", "namespace ", "note ", "link ", "click ", "callback ", "direction ", "}"}
+	known := []string{"classdiagram", "class ", "classdef ", "cssclass ", "style ", "namespace ", "note ", "link ", "click ", "callback ", "direction ", "}"}
 	inClass := false
 	return eachLogicalLine(src, func(n int, line string) error {
 		lower := strings.ToLower(line)
@@ -150,6 +150,9 @@ func validateTimelineSyntax(src string) error {
 		lower := strings.ToLower(line)
 		if strings.HasPrefix(lower, "timeline") || strings.HasPrefix(lower, "title ") ||
 			strings.HasPrefix(lower, "section ") || strings.Contains(line, ":") {
+			return nil
+		}
+		if fields := strings.Fields(line); len(fields) > 0 && fields[0][0] >= '0' && fields[0][0] <= '9' {
 			return nil
 		}
 		return diagnose("timeline", n, "unrecognised timeline statement %q", line)
