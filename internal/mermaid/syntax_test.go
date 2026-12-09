@@ -1151,3 +1151,46 @@ func TestClassNotesRendered(t *testing.T) {
 		t.Fatalf("semantic notes = %d, want 2", len(scene.Notes))
 	}
 }
+
+func TestGarbageDiagnosticsAcrossTypes(t *testing.T) {
+	cases := []struct{ src, typ string }{
+		{"sequenceDiagram\nAlice->>Bob: hi\nthis is total nonsense\n", "sequencediagram"},
+		{"classDiagram\nclass A\nthis is total nonsense\n", "classdiagram"},
+		{"erDiagram\nCUSTOMER\nthis is total nonsense\n", "erdiagram"},
+		{"flowchart TD\nA --> B\nthis is total nonsense\n", "flowchart"},
+		{"stateDiagram-v2\nA --> B\nthis is total nonsense\n", "statediagram"},
+		{"gitGraph\ncommit\nthis is total nonsense\n", "gitgraph"},
+		{"timeline\n2020 : A\nthis is total nonsense\n", "timeline"},
+		{"architecture-beta\nservice A\nthis is total nonsense\n", "architecture-beta"},
+	}
+	for _, tc := range cases {
+		_, err := Render(tc.src)
+		var de *DiagnosticError
+		if !errors.As(err, &de) {
+			t.Errorf("%s: got %T %v, want DiagnosticError", tc.typ, err, err)
+			continue
+		}
+		if de.Line == 0 || de.Message == "" {
+			t.Errorf("%s: diagnostic lacks line/reason: %+v", tc.typ, de)
+		}
+	}
+	for _, src := range []string{
+		"mindmap\nroot\n!!! garbage\n",
+		"block\nA\n!!! garbage\n",
+	} {
+		if _, err := Render(src); err == nil {
+			t.Errorf("garbage diagram should fail: %q", src)
+		}
+	}
+}
+
+func TestGarbageTokensInsideLabelsAreValid(t *testing.T) {
+	scene := mustRender(t, "flowchart TD\nA[\"Go!!! now\"] --> B[ok]\n")
+	if !strings.Contains(sceneLabels(scene), "Go!!! now") {
+		t.Fatalf("valid label was rejected/cleaned: %s", sceneLabels(scene))
+	}
+	scene = mustRender(t, "classDiagram\nnote \"Important!!!\"\nclass A\n")
+	if !strings.Contains(sceneLabels(scene), "Important!!!") {
+		t.Fatalf("valid class note was rejected: %s", sceneLabels(scene))
+	}
+}

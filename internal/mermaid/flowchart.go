@@ -428,6 +428,10 @@ func (p *flowParser) parseNodeRef(s string, pos int) (*flowNode, int, bool) {
 			if idx := strings.Index(rest, ")]"); idx >= 0 {
 				label, shape, end = rest[2:idx], shapeCylinder, pos+idx+2
 			}
+		case strings.HasPrefix(rest, "((("):
+			if idx := strings.Index(rest, ")))"); idx >= 0 {
+				label, shape, end = rest[3:idx], shapeCircle, pos+idx+3
+			}
 		case strings.HasPrefix(rest, "(("):
 			if idx := strings.Index(rest, "))"); idx >= 0 {
 				label, shape, end = rest[2:idx], shapeCircle, pos+idx+2
@@ -455,6 +459,10 @@ func (p *flowParser) parseNodeRef(s string, pos int) (*flowNode, int, bool) {
 		case strings.HasPrefix(rest, "["):
 			if idx := strings.Index(rest, "]"); idx >= 0 {
 				label, shape, end = rest[1:idx], shapeRect, pos+idx+1
+			}
+		case strings.HasPrefix(rest, "(\""):
+			if idx := strings.LastIndex(rest, "\")"); idx >= 0 {
+				label, shape, end = rest[2:idx], shapeRound, pos+idx+2
 			}
 		case strings.HasPrefix(rest, "("):
 			if idx := strings.Index(rest, ")"); idx >= 0 {
@@ -654,6 +662,9 @@ func (p *flowParser) parseEdge(s string, pos int) (flowEdge, int, bool) {
 		} else {
 			return edge, pos, false
 		}
+	case strings.HasPrefix(rest, "~~~"):
+		edge.arrow = false
+		pos += 3
 	case strings.HasPrefix(rest, "--"):
 		tail := rest[2:]
 		best, bestLen := -1, 0
@@ -662,11 +673,17 @@ func (p *flowParser) parseEdge(s string, pos int) (flowEdge, int, bool) {
 				best, bestLen = idx, len(arrow)
 			}
 		}
-		if best >= 0 {
+		if best < 0 {
+			if idx := strings.Index(tail, "---"); idx >= 0 {
+				edge.label = unquote(strings.TrimSpace(tail[:idx]))
+				edge.arrow = false
+				pos += 2 + idx + 3
+			} else {
+				return edge, pos, false
+			}
+		} else {
 			edge.label = unquote(strings.TrimSpace(tail[:best]))
 			pos += 2 + best + bestLen
-		} else {
-			return edge, pos, false
 		}
 	default:
 		return edge, pos, false
@@ -766,6 +783,20 @@ func (p *flowParser) parseStatement(line string, allowDangling bool) error {
 		return fmt.Errorf("invalid statement %q", line)
 	}
 	pos = p.applyInlineClass(line, pos, first)
+	sources := []*flowNode{first}
+	for {
+		save := pos2(line, pos)
+		if save < 0 {
+			break
+		}
+		extra, next, ok := p.parseNodeRef(line, save)
+		if !ok {
+			return fmt.Errorf("dangling '&' source in %q", line)
+		}
+		next = p.applyInlineClass(line, next, extra)
+		sources = append(sources, extra)
+		pos = next
+	}
 	for {
 		edgeID, afterID, hasID := parseEdgeID(line, pos)
 		if hasID {
@@ -773,6 +804,9 @@ func (p *flowParser) parseStatement(line string, allowDangling bool) error {
 		}
 		edge, next, ok := p.parseEdge(line, pos)
 		if !ok {
+			if strings.TrimSpace(line[pos:]) != "" {
+				return fmt.Errorf("unsupported statement %q", line)
+			}
 			return nil
 		}
 		target, end, ok := p.parseNodeRef(line, next)
@@ -783,17 +817,7 @@ func (p *flowParser) parseStatement(line string, allowDangling bool) error {
 			return fmt.Errorf("edge %q has no target", line)
 		}
 		end = p.applyInlineClass(line, end, target)
-		if edge.reverse {
-			edge.from, edge.to = target, first
-		} else {
-			edge.from, edge.to = first, target
-		}
-		if st, ok := p.linkStyles[len(p.edges)]; ok {
-			edge.styleProps = st
-		}
-		edge.id = edgeID
-		p.edges = append(p.edges, &edge)
-		// Multi-target syntax: A --> B & C.
+		targets := []*flowNode{target}
 		for {
 			save := pos2(line, end)
 			if save < 0 {
@@ -803,13 +827,30 @@ func (p *flowParser) parseStatement(line string, allowDangling bool) error {
 			if !ok {
 				return fmt.Errorf("edge %q has a dangling '&' target", line)
 			}
-			copyEdge := edge
-			copyEdge.to = extra
-			p.edges = append(p.edges, &copyEdge)
+			next = p.applyInlineClass(line, next, extra)
+			targets = append(targets, extra)
 			end = next
+		}
+		for si, src := range sources {
+			for ti, tgt := range targets {
+				copyEdge := edge
+				if copyEdge.reverse {
+					copyEdge.from, copyEdge.to = tgt, src
+				} else {
+					copyEdge.from, copyEdge.to = src, tgt
+				}
+				if si == 0 && ti == 0 {
+					if st, ok := p.linkStyles[len(p.edges)]; ok {
+						copyEdge.styleProps = st
+					}
+					copyEdge.id = edgeID
+				}
+				p.edges = append(p.edges, &copyEdge)
+			}
 		}
 		first = target
 		pos = end
+		sources = []*flowNode{first}
 	}
 }
 

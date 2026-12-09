@@ -45,6 +45,9 @@ func Render(src string) (scene *Scene, err error) {
 	if gl, gt := garbageLine(body); gl > 0 {
 		return nil, diagnose(diagType(typ), gl, "invalid syntax %q", gt)
 	}
+	if verr := validateDiagramSyntax(typ, body); verr != nil {
+		return nil, verr
+	}
 	switch typ {
 	case "graph", "flowchart":
 		direction := "TD"

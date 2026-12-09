@@ -185,6 +185,9 @@ func parseState(src string) (*Scene, error) {
 		}
 		if !strings.HasPrefix(lower, "state ") {
 			name := stripStyleClass(unquote(line))
+			if strings.Contains(name, " ") && !strings.HasPrefix(strings.TrimSpace(line), "\"") {
+				return nil, diagnose("stateDiagram", lineNo+1, "invalid state statement %q", line)
+			}
 			if name == "" || !validStateName(name) {
 				return nil, diagnose("stateDiagram", lineNo+1, "invalid state statement %q", line)
 			}

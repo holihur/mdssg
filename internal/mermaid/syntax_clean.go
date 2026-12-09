@@ -111,8 +111,42 @@ func garbageLine(src string) (int, string) {
 		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
 		}
-		if strings.Contains(line, "!!!") || strings.Contains(line, "@@@") || strings.HasPrefix(line, ")))") {
-			return i + 1, line
+		quote := byte(0)
+		backtick := false
+		depth := 0
+		for j := 0; j < len(line); j++ {
+			c := line[j]
+			if backtick {
+				if c == '`' {
+					backtick = false
+				}
+				continue
+			}
+			if quote != 0 {
+				if c == quote {
+					quote = 0
+				}
+				continue
+			}
+			switch c {
+			case '`':
+				backtick = true
+			case '"', '\'':
+				quote = c
+			case '[', '(', '{':
+				depth++
+			case ']', ')', '}':
+				if depth > 0 {
+					depth--
+				}
+			}
+			if depth > 0 {
+				continue
+			}
+			if strings.HasPrefix(line[j:], "!!!") || strings.HasPrefix(line[j:], "@@@") ||
+				(j == 0 && strings.HasPrefix(line, ")))")) {
+				return i + 1, line
+			}
 		}
 	}
 	return 0, ""
