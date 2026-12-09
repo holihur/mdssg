@@ -34,7 +34,7 @@ func parseVenn(src string) (*Scene, error) {
 		lower := strings.ToLower(line)
 		switch {
 		case strings.HasPrefix(lower, "title "):
-			title = strings.TrimSpace(line[6:])
+			title = unquote(strings.TrimSpace(line[6:]))
 		case strings.HasPrefix(lower, "set "):
 			id, label := vennSelector(strings.TrimSpace(line[4:]))
 			if id == "" {

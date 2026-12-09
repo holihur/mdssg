@@ -65,7 +65,7 @@ func Render(src string) (scene *Scene, err error) {
 	case "kanban":
 		scene, err = parseKanban(body)
 	case "gitgraph", "gitgraph:":
-		scene, err = parseGitGraph(body)
+		scene, err = parseGitGraph(body, pre.MainBranch)
 	case "swimlane-beta":
 		direction := "TB"
 		if len(fields) > 1 {

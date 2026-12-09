@@ -24,19 +24,28 @@ func parseRadar(src string) (*Scene, error) {
 		case strings.HasPrefix(lower, "axis "):
 			body := strings.TrimSpace(line[5:])
 			for _, p := range strings.Split(body, ",") {
-				axes = append(axes, unquote(strings.TrimSpace(p)))
+				id, label := splitClassLabel(strings.TrimSpace(p))
+				if label == "" {
+					label = unquote(id)
+				}
+				axes = append(axes, label)
 			}
 		case strings.HasPrefix(lower, "max "):
 			if v, err := strconv.ParseFloat(strings.TrimSpace(line[4:]), 64); err == nil {
 				maxVal = v
 			}
 		case strings.HasPrefix(lower, "curve "):
-			body := strings.TrimSpace(line[6:])
-			name, body := body, ""
-			if idx := strings.IndexByte(body, '{'); idx >= 0 {
-				name = strings.TrimSpace(body[:idx])
-				if end := strings.IndexByte(body[idx:], '}'); end >= 0 {
-					body = body[idx+1 : idx+end]
+			raw := strings.TrimSpace(line[6:])
+			name, body := raw, ""
+			if idx := strings.IndexByte(raw, '{'); idx >= 0 {
+				n, label := splitClassLabel(strings.TrimSpace(raw[:idx]))
+				if label != "" {
+					name = label
+				} else {
+					name = n
+				}
+				if end := strings.IndexByte(raw[idx:], '}'); end >= 0 {
+					body = raw[idx+1 : idx+end]
 				}
 			}
 			var vals []float64

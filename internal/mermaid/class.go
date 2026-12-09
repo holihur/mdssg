@@ -11,6 +11,7 @@ import (
 
 type classInfo struct {
 	name       string
+	label      string
 	annotation string
 	namespace  string
 	members    []string
@@ -31,16 +32,17 @@ type classRelation struct {
 }
 
 type classParser struct {
-	classes    map[string]*classInfo
-	order      []*classInfo
-	rels       []classRelation
-	namespace  string
-	classDefs  map[string]flowStyle
-	nodeStyles map[string]flowStyle
+	classes         map[string]*classInfo
+	order           []*classInfo
+	rels            []classRelation
+	namespace       string
+	classDefs       map[string]flowStyle
+	nodeStyles      map[string]flowStyle
+	namespaceLabels map[string]string
 }
 
 func parseClass(src string) (*Scene, error) {
-	p := &classParser{classes: make(map[string]*classInfo), classDefs: make(map[string]flowStyle), nodeStyles: make(map[string]flowStyle)}
+	p := &classParser{classes: make(map[string]*classInfo), classDefs: make(map[string]flowStyle), nodeStyles: make(map[string]flowStyle), namespaceLabels: make(map[string]string)}
 	lines := strings.Split(src, "\n")
 	for i := 0; i < len(lines); i++ {
 		line := strings.TrimSpace(lines[i])
@@ -49,10 +51,10 @@ func parseClass(src string) (*Scene, error) {
 		}
 		lower := strings.ToLower(line)
 		if strings.HasPrefix(lower, "namespace ") {
-			rest := strings.TrimSpace(line[len("namespace "):])
-			if strings.HasSuffix(rest, "{") {
-				p.namespace = strings.TrimSpace(strings.TrimSuffix(rest, "{"))
-			}
+			rest := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line[len("namespace "):]), "{"))
+			id, label := splitClassLabel(rest)
+			p.namespace = id
+			p.namespaceLabels[id] = label
 			continue
 		}
 		if line == "}" {
@@ -78,7 +80,8 @@ func parseClass(src string) (*Scene, error) {
 			continue
 		}
 		if strings.HasPrefix(lower, "class ") && strings.HasSuffix(line, "{") {
-			name, class := splitStyleClass(strings.TrimSpace(line[6 : len(line)-1]))
+			name, label := splitClassLabel(strings.TrimSpace(line[6 : len(line)-1]))
+			name, class := splitStyleClass(name)
 			ann := ""
 			if idx := strings.Index(name, "<<"); idx >= 0 {
 				if end := strings.Index(name[idx:], ">>"); end >= 0 {
@@ -86,10 +89,16 @@ func parseClass(src string) (*Scene, error) {
 					name = strings.TrimSpace(name[:idx] + name[idx+end+2:])
 				}
 			}
-			if name == "" {
-				return nil, diagnose("classDiagram", i+1, "class declaration has no name")
+			if name == "" || strings.ContainsAny(name, "{}[]") {
+				return nil, diagnose("classDiagram", i+1, "invalid class name %q", name)
+			}
+			if name == "" || strings.ContainsAny(name, "{}[]") {
+				return nil, diagnose("classDiagram", i+1, "invalid class name %q", name)
 			}
 			c := p.class(name)
+			if label != "" {
+				c.label = label
+			}
 			if class != "" {
 				c.classes = append(c.classes, class)
 			}
@@ -117,6 +126,7 @@ func parseClass(src string) (*Scene, error) {
 		}
 		if strings.HasPrefix(lower, "class ") {
 			rest := strings.TrimSpace(line[6:])
+			rest, label := splitClassLabel(rest)
 			if strings.HasPrefix(rest, "`") {
 				p.class(strings.Trim(rest, "`"))
 				continue
@@ -136,6 +146,9 @@ func parseClass(src string) (*Scene, error) {
 				}
 			}
 			c := p.class(name)
+			if label != "" {
+				c.label = label
+			}
 			if class != "" {
 				c.classes = append(c.classes, class)
 			}
@@ -207,7 +220,7 @@ func (p *classParser) class(name string) *classInfo {
 	if c, ok := p.classes[name]; ok {
 		return c
 	}
-	c := &classInfo{name: name, order: len(p.order)}
+	c := &classInfo{name: name, label: name, order: len(p.order)}
 	p.classes[name] = c
 	p.order = append(p.order, c)
 	return c
@@ -223,6 +236,17 @@ func findRelation(line string) (string, int) {
 		}
 	}
 	return best, bestIdx
+}
+
+func splitClassLabel(s string) (string, string) {
+	s = strings.TrimSpace(s)
+	if open := strings.IndexByte(s, '['); open > 0 {
+		if close := strings.IndexByte(s[open:], ']'); close >= 0 {
+			label := unquote(strings.TrimSpace(s[open+1 : open+close]))
+			return strings.TrimSpace(s[:open]), label
+		}
+	}
+	return s, ""
 }
 
 // splitClassSide extracts an optional cardinality and the class name.
@@ -245,7 +269,7 @@ func splitClassSide(s string, cardAtEnd bool) (string, string) {
 
 func (p *classParser) measure() {
 	for _, c := range p.order {
-		w := flowTextWidth(c.name, 16)
+		w := flowTextWidth(c.label, 16)
 		for _, member := range c.members {
 			if member != "" {
 				w = maxFloat(w, flowTextWidth(member, 16))
@@ -312,7 +336,7 @@ func (p *classParser) layout() *Scene {
 	}
 	s := &Scene{Width: g.Graph().Width, Height: g.Graph().Height}
 	for _, c := range p.order {
-		s.Nodes = append(s.Nodes, SceneNode{ID: c.name, Label: c.name, X: c.x, Y: c.y, W: c.w, H: c.h})
+		s.Nodes = append(s.Nodes, SceneNode{ID: c.name, Label: c.label, X: c.x, Y: c.y, W: c.w, H: c.h})
 	}
 	for i, rel := range p.rels {
 		if l := g.EdgeNamed(rel.from.name, rel.to.name, strconv.Itoa(i)); l != nil {
@@ -330,7 +354,11 @@ func (p *classParser) layout() *Scene {
 		}
 		left, top := n.X-n.Width/2, n.Y-n.Height/2-18
 		s.addRect(Rect{X: left, Y: top, W: n.Width, H: n.Height + 18, RX: 8, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1.2})
-		s.addText(Text{X: left + 12, Y: top + 16, Content: ns, Size: 12, Bold: true, Color: ColorMuted})
+		nsLabel := p.namespaceLabels[ns]
+		if nsLabel == "" {
+			nsLabel = ns
+		}
+		s.addText(Text{X: left + 12, Y: top + 16, Content: nsLabel, Size: 12, Bold: true, Color: ColorMuted})
 	}
 	for _, c := range p.order {
 		left, top := c.x-c.w/2, c.y-c.h/2
@@ -347,7 +375,7 @@ func (p *classParser) layout() *Scene {
 		if c.annotation != "" {
 			nameY = top + 36
 		}
-		s.addText(Text{X: left + 12, Y: nameY, Content: c.name, Size: 13, Bold: true, Color: ColorText, ColorHex: c.style.text})
+		s.addText(Text{X: left + 12, Y: nameY, Content: c.label, Size: 13, Bold: true, Color: ColorText, ColorHex: c.style.text})
 		for i, member := range c.members {
 			if member == "" {
 				continue

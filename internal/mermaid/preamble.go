@@ -14,6 +14,7 @@ type Preamble struct {
 	Description string
 	Theme       string
 	Layout      string
+	MainBranch  string
 	Vars        map[string]string
 }
 
@@ -68,6 +69,7 @@ func parsePreamble(src string) (Preamble, string) {
 func parseFrontMatter(meta string, pre *Preamble) {
 	section := ""
 	inVars := false
+	inGitGraph := false
 	for _, raw := range strings.Split(meta, "\n") {
 		if strings.TrimSpace(raw) == "" || strings.HasPrefix(strings.TrimSpace(raw), "#") {
 			continue
@@ -81,6 +83,7 @@ func parseFrontMatter(meta string, pre *Preamble) {
 		val = unquote(strings.TrimSpace(val))
 		if indent == 0 {
 			inVars = false
+			inGitGraph = false
 			section = strings.ToLower(key)
 			switch section {
 			case "config":
@@ -98,6 +101,12 @@ func parseFrontMatter(meta string, pre *Preamble) {
 				pre.Layout = val
 			case "themevariables":
 				inVars = true
+			case "gitgraph":
+				inGitGraph = true
+			case "mainbranchname":
+				if inGitGraph {
+					pre.MainBranch = val
+				}
 			default:
 				if inVars && val != "" {
 					pre.Vars[key] = val

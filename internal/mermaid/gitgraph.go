@@ -20,10 +20,13 @@ type gitCommit struct {
 	merge  string
 }
 
-func parseGitGraph(src string) (*Scene, error) {
-	branches := []*gitBranch{{name: "main"}}
-	byName := map[string]*gitBranch{"main": branches[0]}
-	cur := "main"
+func parseGitGraph(src, mainBranch string) (*Scene, error) {
+	if strings.TrimSpace(mainBranch) == "" {
+		mainBranch = "main"
+	}
+	branches := []*gitBranch{{name: mainBranch}}
+	byName := map[string]*gitBranch{mainBranch: branches[0]}
+	cur := mainBranch
 	var commits []gitCommit
 	y := 0.0
 	for _, raw := range strings.Split(src, "\n") {
@@ -42,22 +45,19 @@ func parseGitGraph(src string) (*Scene, error) {
 				b.has = true
 			}
 		case strings.HasPrefix(lower, "branch "):
-			name := strings.TrimSpace(line[len("branch "):])
+			name := gitRef(line[len("branch "):])
 			if byName[name] == nil {
 				b := &gitBranch{name: name, lastY: byName[cur].lastY}
 				branches = append(branches, b)
 				byName[name] = b
 			}
 		case strings.HasPrefix(lower, "checkout "), strings.HasPrefix(lower, "switch "):
-			name := strings.TrimSpace(line[strings.IndexByte(line, ' ')+1:])
+			name := gitRef(line[strings.IndexByte(line, ' ')+1:])
 			if byName[name] != nil {
 				cur = name
 			}
 		case strings.HasPrefix(lower, "merge "):
-			name := strings.TrimSpace(line[len("merge "):])
-			if idx := strings.Index(name, " "); idx >= 0 {
-				name = name[:idx]
-			}
+			name := gitRef(line[len("merge "):])
 			y += 44
 			commits = append(commits, gitCommit{branch: cur, y: y, merge: name})
 			if b := byName[cur]; b != nil {
@@ -115,6 +115,23 @@ func parseGitGraph(src string) (*Scene, error) {
 	scene.Height = y + 50
 	scene.fit()
 	return scene, nil
+}
+
+func gitRef(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if s[0] == '"' || s[0] == '\'' {
+		q := s[0]
+		if end := strings.IndexByte(s[1:], q); end >= 0 {
+			return s[1 : 1+end]
+		}
+	}
+	if idx := strings.Index(s, " order:"); idx >= 0 {
+		s = s[:idx]
+	}
+	return strings.TrimSpace(s)
 }
 
 func parseCommitAttrs(line string) (label, tag, typ string) {

@@ -977,3 +977,92 @@ end
 		}
 	}
 }
+
+func TestClassLabelsAndNamespaceAliases(t *testing.T) {
+	scene := mustRender(t, `classDiagram
+namespace Auth["Authentication Service"] {
+  class UserService["User Service"] {
+    +login()
+  }
+}
+`)
+	if len(scene.Nodes) != 1 || scene.Nodes[0].Label != "User Service" {
+		t.Fatalf("class label/namespace = %+v", scene.Nodes)
+	}
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "Authentication Service") || strings.Contains(labels, "Auth[") {
+		t.Fatalf("namespace alias leaked: %s", labels)
+	}
+}
+
+func TestRadarAxisAliases(t *testing.T) {
+	scene := mustRender(t, "radar-beta\naxis m[\"Math\"], s[\"Science\"], e[\"English\"]\ncurve a[\"Alice\"]{1, 2, 3}\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Math", "Science", "English", "Alice"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing radar alias %q in %s", want, labels)
+		}
+	}
+	if strings.Contains(labels, "[") || strings.Contains(labels, "]") {
+		t.Fatalf("radar alias brackets leaked: %s", labels)
+	}
+}
+
+func TestERQuotedLabels(t *testing.T) {
+	scene := mustRender(t, "erDiagram\nCUSTOMER ||--o{ INVOICE : \"liable for\"\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, `"`) {
+		t.Fatalf("ER label quotes leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "liable for") {
+		t.Fatalf("ER label missing: %s", labels)
+	}
+}
+
+func TestGitGraphQuotedBranchAndMainBranch(t *testing.T) {
+	scene := mustRender(t, `---
+config:
+  gitGraph:
+    mainBranchName: develop
+---
+gitGraph
+commit
+branch "docs/2910_update-guidelines" order: 1
+commit
+checkout develop
+merge "docs/2910_update-guidelines"
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, `"`) || strings.Contains(labels, "order:") {
+		t.Fatalf("gitGraph branch attributes leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "develop") || !strings.Contains(labels, "docs/2910_update-guidelines") {
+		t.Fatalf("gitGraph branch labels missing: %s", labels)
+	}
+}
+
+func TestQuotedNamesAcrossTypes(t *testing.T) {
+	tree := mustRender(t, "treeView-beta\n\"packages\"\n  \"mermaid\"\n")
+	if strings.Contains(sceneLabels(tree), `"`) {
+		t.Fatalf("treeView quotes leaked: %s", sceneLabels(tree))
+	}
+	wardley := mustRender(t, "wardley-beta\ncomponent \"Custom Service\" [0.5, 0.5]\n")
+	if strings.Contains(sceneLabels(wardley), `"`) {
+		t.Fatalf("wardley quotes leaked: %s", sceneLabels(wardley))
+	}
+	venn := mustRender(t, "venn-beta\ntitle \"Team overlap\"\nset A\nset B\n")
+	if strings.Contains(sceneLabels(venn), `"`) {
+		t.Fatalf("venn quotes leaked: %s", sceneLabels(venn))
+	}
+}
+
+func TestUnclosedSyntaxDiagnostics(t *testing.T) {
+	cases := []string{"flowchart TD\n A[unclosed\n", "classDiagram\n class {{{\n"}
+	for _, src := range cases {
+		_, err := Render(src)
+		var de *DiagnosticError
+		if !errors.As(err, &de) {
+			t.Errorf("%q: got %T %v, want DiagnosticError", src, err, err)
+		}
+	}
+}

@@ -56,6 +56,7 @@ func cleanTreeViewLabel(s string) string {
 		}
 		s = strings.TrimSpace(s[:idx] + " " + s[idx+end+1:])
 	}
+	s = unquote(s)
 	return strings.TrimSpace(s)
 }
 

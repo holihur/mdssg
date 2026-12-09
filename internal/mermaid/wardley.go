@@ -38,7 +38,7 @@ func parseWardley(src string) (*Scene, error) {
 			if open < 0 {
 				continue
 			}
-			name := strings.TrimSpace(body[:open])
+			name := unquote(strings.TrimSpace(body[:open]))
 			nums := strings.Trim(body[open:], "[]")
 			parts := strings.Split(nums, ",")
 			if len(parts) != 2 {

@@ -126,7 +126,7 @@ func parseER(src string) (*Scene, error) {
 		right := strings.TrimSpace(line[idx+len(op):])
 		label := ""
 		if colon := findRelationColon(right); colon >= 0 {
-			label = stripStyleClass(strings.TrimSpace(right[colon+1:]))
+			label = unquote(stripStyleClass(strings.TrimSpace(right[colon+1:])))
 			right = stripStyleClass(strings.TrimSpace(right[:colon]))
 		}
 		leftCard, leftName := splitERCard(left, true)
@@ -173,7 +173,7 @@ func parseERAlias(line string) (erAlias, bool) {
 	rest := strings.TrimSpace(line[idx+4:])
 	label := ""
 	if colon := findRelationColon(rest); colon >= 0 {
-		label = strings.TrimSpace(rest[colon+1:])
+		label = unquote(strings.TrimSpace(rest[colon+1:]))
 		rest = strings.TrimSpace(rest[:colon])
 	}
 	lf := strings.Fields(left)

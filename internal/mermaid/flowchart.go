@@ -463,6 +463,9 @@ func (p *flowParser) parseNodeRef(s string, pos int) (*flowNode, int, bool) {
 		}
 	}
 
+	if end == 0 && pos < len(s) && strings.ContainsRune("[({", rune(s[pos])) {
+		return nil, pos, false
+	}
 	if end > pos {
 		if strings.TrimSpace(label) != "" {
 			n.label = unquote(label)
