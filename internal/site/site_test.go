@@ -1166,3 +1166,17 @@ func TestMobileHeadAndStyles(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidMermaidFailsBuild(t *testing.T) {
+	dir := t.TempDir()
+	siteJSON := filepath.Join(dir, "site.json")
+	writeTestFile(t, siteJSON, `{"title":"Invalid Mermaid","baseURL":""}`)
+	writeTestFile(t, filepath.Join(dir, "content", "bad.md"), "---\ntitle: Bad\n---\n\n```mermaid\nsequenceDiagram\n  !!! garbage\n```\n")
+	cfg, err := LoadConfig(siteJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildSite(cfg, BuildOptions{}); err == nil || !strings.Contains(err.Error(), "invalid syntax") {
+		t.Fatalf("invalid Mermaid should fail the build with a diagnostic, got %v", err)
+	}
+}

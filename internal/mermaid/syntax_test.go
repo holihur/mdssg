@@ -1138,3 +1138,16 @@ PERSON {
 		t.Fatalf("ER attribute quotes leaked: %s", labels)
 	}
 }
+
+func TestClassNotesRendered(t *testing.T) {
+	scene := mustRender(t, "classDiagram\nnote \"This is a general note\"\nnote for MyClass \"This is a note for a class\"\nclass MyClass\n")
+	labels := sceneLabels(scene)
+	for _, want := range []string{"This is a general note", "This is a note for a class"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing class note %q in %s", want, labels)
+		}
+	}
+	if len(scene.Notes) != 2 {
+		t.Fatalf("semantic notes = %d, want 2", len(scene.Notes))
+	}
+}

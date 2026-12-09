@@ -129,6 +129,7 @@ type Scene struct {
 	Markers       []Marker
 	Nodes         []SceneNode
 	Edges         []SceneEdge
+	Notes         []string
 }
 
 func (s *Scene) addRect(r Rect) { s.Rects = append(s.Rects, r) }

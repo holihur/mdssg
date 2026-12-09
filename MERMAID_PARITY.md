@@ -11,7 +11,7 @@ for d in tools/mermaid-reference/fixtures/*; do
 done
 ```
 
-Result: **41/41** diagrams. The comparator checks node ids, missing/extra
+Result: **42/42** diagrams. The comparator checks node ids, missing/extra
 nodes, edge counts, edge-label counts, and flow/class/ER connectivity.
 
 ## Geometry (target)
@@ -22,7 +22,7 @@ for d in tools/mermaid-reference/fixtures/*; do
 done
 ```
 
-Result: **25/41 within 5%**. Known deviations are listed in
+Result: **25/42 within 5%**. Known deviations are listed in
 [`MERMAID_COMPAT.md`](MERMAID_COMPAT.md#geometry-policy-revised). Examples:
 
 - flowchart long LR edge label: 6.6%

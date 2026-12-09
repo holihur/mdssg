@@ -104,3 +104,16 @@ func stripMermaidComment(s string) string {
 	}
 	return strings.TrimSpace(s)
 }
+
+func garbageLine(src string) (int, string) {
+	for i, raw := range strings.Split(src, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "%%") {
+			continue
+		}
+		if strings.Contains(line, "!!!") || strings.Contains(line, "@@@") || strings.HasPrefix(line, ")))") {
+			return i + 1, line
+		}
+	}
+	return 0, ""
+}

@@ -23,6 +23,7 @@ var (
 	edgeIDRE   = regexp.MustCompile(`id="(?:my-svg-)?((?:L[_-]|id_|edge\d+|e\d+)[^"]*)"`)
 	edgeTailRE = regexp.MustCompile(`_\d+$`)
 	edgeLblRE  = regexp.MustCompile(`(?s)<g[^>]*class="edgeLabel"[^>]*>(.*?)</g>`)
+	noteLblRE  = regexp.MustCompile(`class="label noteLabel"`)
 	erEdgeRE   = regexp.MustCompile(`^id_entity-(.+?)-\d+_entity-(.+?)-\d+_\d+$`)
 	tagRE      = regexp.MustCompile(`<[^>]+>`)
 	flowRE     = regexp.MustCompile(`<g class="[^"]*node[^"]*"[^>]*id="[^"]*-flowchart-([^"]+?)-\d+"[^>]*transform="translate\(([-\d.]+),\s*([-\d.]+)\)"`)
@@ -97,6 +98,8 @@ func main() {
 			ourLabels++
 		}
 	}
+	refNotes := len(noteLblRE.FindAll(svg, -1))
+	ourNotes := len(scene.Notes)
 	refPairs := map[string]bool{}
 	if scene.Kind == "flowchart" || scene.Kind == "graph" || scene.Kind == "classdiagram" {
 		for id := range refEdgeIDs {
@@ -149,10 +152,10 @@ func main() {
 	if count == 0 {
 		fatal(fmt.Errorf("no common node ids"))
 	}
-	fmt.Printf("nodes %d/%d matched (missing %d, extra %d); edges ref=%d ours=%d; labels ref=%d ours=%d; connectivity %d/%d; max=%.3f%% (%s) mean=%.3f%%; tolerance=%.1f%%\n",
+	fmt.Printf("nodes %d/%d matched (missing %d, extra %d); edges ref=%d ours=%d; labels ref=%d ours=%d; notes ref=%d ours=%d; connectivity %d/%d; max=%.3f%% (%s) mean=%.3f%%; tolerance=%.1f%%\n",
 		count, len(refs), missing, extra, len(refEdgeIDs), len(scene.Edges), refLabels, ourLabels,
-		connMatch, connRef, 100*maxErr, worst, 100*sum/float64(count), 100**tolerance)
-	topoOK := missing == 0 && extra == 0 && len(refEdgeIDs) == len(scene.Edges) && refLabels == ourLabels && (connRef == 0 || connMatch == connRef)
+		refNotes, ourNotes, connMatch, connRef, 100*maxErr, worst, 100*sum/float64(count), 100**tolerance)
+	topoOK := missing == 0 && extra == 0 && len(refEdgeIDs) == len(scene.Edges) && refLabels == ourLabels && refNotes == ourNotes && (connRef == 0 || connMatch == connRef)
 	if topoOK {
 		fmt.Println("topology ok")
 	} else {

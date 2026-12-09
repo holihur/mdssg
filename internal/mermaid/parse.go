@@ -41,7 +41,11 @@ func Render(src string) (scene *Scene, err error) {
 	if len(fields) == 0 {
 		return nil, diagnose("", line, "empty Mermaid source")
 	}
-	switch strings.ToLower(fields[0]) {
+	typ := strings.ToLower(fields[0])
+	if gl, gt := garbageLine(body); gl > 0 {
+		return nil, diagnose(diagType(typ), gl, "invalid syntax %q", gt)
+	}
+	switch typ {
 	case "graph", "flowchart":
 		direction := "TD"
 		if len(fields) > 1 {
@@ -145,6 +149,20 @@ func Render(src string) (scene *Scene, err error) {
 		scene.addText(Text{X: scene.Width / 2, Y: 24, Content: pre.Title, Size: 16, Bold: true, Anchor: AnchorMiddle, Color: ColorText})
 	}
 	return scene, nil
+}
+
+func diagType(typ string) string {
+	switch typ {
+	case "graph":
+		return "flowchart"
+	case "statediagram-v2", "state-diagram", "state-diagram-v2":
+		return "statediagram"
+	case "class-diagram":
+		return "classdiagram"
+	case "er-diagram":
+		return "erdiagram"
+	}
+	return typ
 }
 
 func headerLine(src string) int {

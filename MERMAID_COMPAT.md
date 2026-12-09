@@ -91,9 +91,9 @@ go run ./cmd/mermaidparity -src diagram.mmd -ref diagram.svg -tol 0.05
 ```
 
 Sampled official references (10–11 diagrams per type) currently report
-**node/edge/label counts 41/41**, **flowchart/class/ER connectivity 41/41**
+**node/edge/label counts 42/42**, **flowchart/class/ER connectivity 42/42**
 (state SVG edge ids do not encode endpoints, so state is checked by counts
-and labels), and **25/41 within 5%** geometry. Documented deviations:
+and labels), and **25/42 within 5%** geometry. Documented deviations:
 
 - flowchart with long LR edge labels: 6.6%
 - class diagrams with multiple inheritance/notes: 5.5–69.7%
@@ -150,5 +150,6 @@ Pixel-identical output across browsers/fonts is explicitly out of scope.
 
 ## Current unsupported behavior
 
-Unsupported diagrams and syntax fall back to a plain code block in HTML/PDF.
-They never load client-side JavaScript.
+Invalid/unsupported Mermaid in article content fails the build with a
+`DiagnosticError` (diagram type, line, reason). Setting `"mermaid": false`
+falls back to a plain code block. They never load client-side JavaScript.

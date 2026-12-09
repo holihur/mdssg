@@ -24,6 +24,11 @@ type classInfo struct {
 	x, y       float64
 }
 
+type classNote struct {
+	text   string
+	target string
+}
+
 type classRelation struct {
 	from, to *classInfo
 	op       string
@@ -40,6 +45,7 @@ type classParser struct {
 	classDefs       map[string]flowStyle
 	nodeStyles      map[string]flowStyle
 	namespaceLabels map[string]string
+	notes           []classNote
 }
 
 func parseClass(src string) (*Scene, error) {
@@ -62,8 +68,22 @@ func parseClass(src string) (*Scene, error) {
 			p.namespace = ""
 			continue
 		}
-		if strings.HasPrefix(lower, "classdiagram") || strings.HasPrefix(lower, "direction ") ||
-			strings.HasPrefix(lower, "note ") {
+		if strings.HasPrefix(lower, "classdiagram") || strings.HasPrefix(lower, "direction ") {
+			continue
+		}
+		if strings.HasPrefix(lower, "note ") {
+			rest := strings.TrimSpace(line[5:])
+			target := ""
+			if strings.HasPrefix(strings.ToLower(rest), "for ") {
+				rest = strings.TrimSpace(rest[4:])
+				if open := strings.IndexByte(rest, ' '); open > 0 {
+					target = strings.Trim(rest[:open], "`\"")
+					rest = strings.TrimSpace(rest[open+1:])
+				}
+			}
+			note := classNote{text: unquote(rest), target: target}
+			p.notes = append(p.notes, note)
+			// Notes are semantic annotations and participate in parity checks.
 			continue
 		}
 		if strings.HasPrefix(line, "<<") {
@@ -429,6 +449,26 @@ func (p *classParser) layout() *Scene {
 		if l != nil {
 			s.drawClassRelationPoints(rel, l)
 		}
+	}
+	yNote := 18.0
+	for _, note := range p.notes {
+		if note.text == "" {
+			continue
+		}
+		x, y := 24.0, yNote
+		if note.target != "" {
+			if c := p.classes[note.target]; c != nil {
+				x = c.x + c.w/2 + 14
+				y = c.y - 16
+			}
+		}
+		w := maxFloat(120, textWidth(note.text, 10)+20)
+		s.addRect(Rect{X: x, Y: y, W: w, H: 28, RX: 4, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1})
+		s.addText(Text{X: x + 10, Y: y + 18, Content: note.text, Size: 10, Color: ColorText})
+		s.Notes = append(s.Notes, note.text)
+		s.Width = maxFloat(s.Width, x+w+8)
+		s.Height = maxFloat(s.Height, y+36)
+		yNote += 34
 	}
 	return s
 }
