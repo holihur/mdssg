@@ -132,6 +132,14 @@ func parseZenUML(src string) (*Scene, error) {
 				continue
 			}
 		}
+		// Bare synchronous method call: A.SyncMessage.
+		if dot := strings.IndexByte(line, '.'); dot > 0 && !strings.ContainsAny(line, " (){}:") {
+			recv := strings.TrimSpace(line[:dot])
+			call := strings.TrimSpace(line[dot+1:])
+			ensure(recv)
+			messages = append(messages, message{from: recv, to: recv, label: call, call: true, row: len(messages)})
+			continue
+		}
 		// method call form: A.method() { or B.nested()
 		if dot := strings.IndexByte(line, '.'); dot > 0 && (strings.HasSuffix(line, "{") || strings.HasSuffix(line, ")")) {
 			recv := strings.TrimSpace(line[:dot])
@@ -189,6 +197,7 @@ func parseZenUML(src string) (*Scene, error) {
 			scene.addRect(Rect{X: x1 - 58, Y: my - 11, W: 116, H: 22, RX: 4, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1})
 			scene.addText(Text{X: x1, Y: my + 4, Content: m.label, Size: 10, Anchor: AnchorMiddle, Color: ColorText})
 			scene.Nodes = append(scene.Nodes, SceneNode{ID: "call-" + sanitizeID(m.label), Label: m.label, X: x1, Y: my})
+			scene.Edges = append(scene.Edges, SceneEdge{From: m.from, To: m.to, Label: m.label, Points: []Point{{X: x1, Y: my}, {X: x1, Y: my}}})
 			continue
 		}
 		line := Line{X1: x1, Y1: my, X2: x2, Y2: my, Stroke: ColorMuted, Width: 1.3}

@@ -1583,3 +1583,22 @@ func TestSequenceNamedEntities(t *testing.T) {
 		t.Fatalf("named entity not decoded: %s", labels)
 	}
 }
+
+func TestZenUMLBareSyncMessage(t *testing.T) {
+	scene := mustRender(t, `zenuml
+A.SyncMessage
+A.SyncMessage(with, parameters) {
+  B.nestedSyncMessage()
+}
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "A.SyncMessage") {
+		t.Fatalf("bare sync message leaked as participant: %s", labels)
+	}
+	if !strings.Contains(labels, "SyncMessage") || !strings.Contains(labels, "nestedSyncMessage()") {
+		t.Fatalf("sync message labels missing: %s", labels)
+	}
+	if len(scene.Edges) < 2 {
+		t.Fatalf("sync message edges = %d, want >= 2", len(scene.Edges))
+	}
+}
