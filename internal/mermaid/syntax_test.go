@@ -1546,3 +1546,40 @@ func TestWardleySemicolonAndDashedLinks(t *testing.T) {
 		t.Fatal("dashed wardley link not rendered dashed")
 	}
 }
+
+func TestZenUMLMethodCallsAndReturns(t *testing.T) {
+	scene := mustRender(t, `zenuml
+Client->A.method() {
+  B.method() {
+    if(condition) {
+      return x1
+      A->Client: x11
+    }
+  }
+  return x2
+}
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "->") || strings.Contains(labels, "if(condition) {") || strings.Contains(labels, ".method") {
+		t.Fatalf("ZenUML call syntax leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "method()") || !strings.Contains(labels, "x11") {
+		t.Fatalf("ZenUML method/message missing: %s", labels)
+	}
+	for _, bad := range []string{"Client->A", "return x"} {
+		if strings.Contains(labels, bad) {
+			t.Fatalf("ZenUML return/arrow leaked: %s", labels)
+		}
+	}
+}
+
+func TestSequenceNamedEntities(t *testing.T) {
+	scene := mustRender(t, "sequenceDiagram\nA->>B: I ♥ you #infin; times\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "#infin;") {
+		t.Fatalf("named entity leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "∞") {
+		t.Fatalf("named entity not decoded: %s", labels)
+	}
+}

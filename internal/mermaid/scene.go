@@ -508,6 +508,8 @@ func cleanVisibleText(s string) string {
 		default:
 			if n, err := strconv.Atoi(ent); err == nil {
 				repl = string(rune(n))
+			} else if decoded := html.UnescapeString("&" + ent + ";"); decoded != "&"+ent+";" {
+				repl = decoded
 			}
 		}
 		if repl == "" {

@@ -93,17 +93,7 @@ func parseZenUML(src string) (*Scene, error) {
 			open = append(open, frame{label: label, start: len(messages)})
 			continue
 		}
-		// method call form: A.method() { or B.nested()
-		if dot := strings.IndexByte(line, '.'); dot > 0 && (strings.HasSuffix(line, "{") || strings.HasSuffix(line, ")")) {
-			recv := strings.TrimSpace(line[:dot])
-			call := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line[dot:]), "{"))
-			ensure(recv)
-			messages = append(messages, message{from: recv, to: recv, label: call, call: true, row: len(messages)})
-			if strings.HasSuffix(line, "{") {
-				open = append(open, frame{label: recv + call, start: len(messages) - 1})
-			}
-			continue
-		}
+		// Message that targets a method: A->B.method() {.
 		if idx := strings.Index(line, "->"); idx > 0 {
 			from := strings.TrimSpace(line[:idx])
 			rest := strings.TrimSpace(line[idx+2:])
@@ -111,10 +101,46 @@ func parseZenUML(src string) (*Scene, error) {
 			if colon := strings.IndexByte(rest, ':'); colon >= 0 {
 				to = strings.TrimSpace(rest[:colon])
 				label = strings.TrimSpace(rest[colon+1:])
+			} else if dot := strings.IndexByte(rest, '.'); dot > 0 {
+				to = strings.TrimSpace(rest[:dot])
+				label = strings.TrimPrefix(strings.TrimSpace(rest[dot:]), ".")
+				label = strings.TrimSpace(strings.TrimSuffix(label, "{"))
 			}
 			ensure(from)
 			ensure(to)
 			messages = append(messages, message{from: from, to: to, label: label, dashed: strings.Contains(line, "-->>"), row: len(messages)})
+			if strings.HasSuffix(line, "{") {
+				open = append(open, frame{label: label, start: len(messages) - 1})
+			}
+			continue
+		}
+		if strings.HasPrefix(lower, "if(") || strings.HasPrefix(lower, "if (") ||
+			lower == "try {" || strings.HasPrefix(lower, "catch") || strings.HasPrefix(lower, "finally") {
+			open = append(open, frame{label: strings.TrimSpace(strings.TrimSuffix(line, "{")), start: len(messages)})
+			continue
+		}
+		if strings.HasPrefix(lower, "return ") || strings.HasPrefix(lower, "@return") {
+			continue
+		}
+		if eq := strings.IndexByte(line, '='); eq > 0 && !strings.Contains(line, "->") {
+			rhs := strings.TrimSpace(line[eq+1:])
+			if dot := strings.IndexByte(rhs, '.'); dot > 0 {
+				recv := strings.TrimSpace(rhs[:dot])
+				label := strings.TrimPrefix(strings.TrimSpace(rhs[dot:]), ".")
+				ensure(recv)
+				messages = append(messages, message{from: recv, to: recv, label: label, call: true, row: len(messages)})
+				continue
+			}
+		}
+		// method call form: A.method() { or B.nested()
+		if dot := strings.IndexByte(line, '.'); dot > 0 && (strings.HasSuffix(line, "{") || strings.HasSuffix(line, ")")) {
+			recv := strings.TrimSpace(line[:dot])
+			call := strings.TrimPrefix(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line[dot:]), "{")), ".")
+			ensure(recv)
+			messages = append(messages, message{from: recv, to: recv, label: call, call: true, row: len(messages)})
+			if strings.HasSuffix(line, "{") {
+				open = append(open, frame{label: call, start: len(messages) - 1})
+			}
 			continue
 		}
 		// Bare participant declaration.
