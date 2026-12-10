@@ -1411,3 +1411,40 @@ func TestMathLabelsPlainText(t *testing.T) {
 		t.Fatalf("math content missing: %s", labels)
 	}
 }
+
+func TestWardleyDirectionalLinksAndLabelOffsets(t *testing.T) {
+	scene := mustRender(t, `wardley-beta
+component A [0.5, 0.5]
+component B [0.6, 0.6]
+component C [0.7, 0.7]
+component "Web App" [0.75, 0.80] label [-60, 10] (build)
+A +<> B
+A +< C
+A --> B
+`)
+	if len(scene.Edges) != 3 {
+		t.Fatalf("wardley directional edges = %d, want 3: %+v", len(scene.Edges), scene.Edges)
+	}
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "label [") {
+		t.Fatalf("wardley label positioning leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "Web App (build)") {
+		t.Fatalf("wardley component method/label missing: %s", labels)
+	}
+}
+
+func TestWardleyCoordinateAxes(t *testing.T) {
+	scene := mustRender(t, "wardley-beta\ncomponent Low [0.1, 0.9]\ncomponent High [0.9, 0.1]\n")
+	byID := map[string]SceneNode{}
+	for _, n := range scene.Nodes {
+		byID[n.ID] = n
+	}
+	low, high := byID["wardley-Low"], byID["wardley-High"]
+	if low.X <= high.X {
+		t.Errorf("evolution axis order wrong: low=%v high=%v", low.X, high.X)
+	}
+	if low.Y <= high.Y {
+		t.Errorf("visibility axis order wrong: low=%v high=%v", low.Y, high.Y)
+	}
+}

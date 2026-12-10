@@ -109,6 +109,7 @@ and labels), and **25/42 within 5%** geometry. Documented deviations:
 - the three `...` placeholder entries in the frozen corpus render as empty
   placeholder scenes
 - `$$...$$` Math labels are shown as plain formula text (no TeX layout engine)
+- wardley `size [w,h]` is parsed but rendered with the fixed scene aspect
 - official icon packs, HTML label layout and ELK-specific geometry are
   approximated (icons static/vendored; HTML degrades to text in PDF; ELK uses
   Dagre)
