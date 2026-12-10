@@ -26,6 +26,7 @@ func parseWardley(src string) (*Scene, error) {
 	}
 	type extraMark struct {
 		text string
+		num  string
 		x, y float64
 		kind string
 	}
@@ -34,7 +35,10 @@ func parseWardley(src string) (*Scene, error) {
 		x     float64
 	}
 	var comps []comp
-	type link struct{ from, to, label string }
+	type link struct {
+		from, to, label string
+		dashed          bool
+	}
 	var links []link
 	inPipeline := false
 	pipelineParent := ""
@@ -115,6 +119,10 @@ func parseWardley(src string) (*Scene, error) {
 			close := strings.IndexByte(rest, ']')
 			if open >= 0 && close > open {
 				text := ""
+				num := ""
+				if comma := strings.IndexByte(rest[:open], ','); comma >= 0 {
+					num = strings.TrimSpace(rest[:comma])
+				}
 				if q := strings.IndexAny(rest[close+1:], `"'`); q >= 0 {
 					q += close + 1
 					if end := strings.IndexByte(rest[q+1:], rest[q]); end >= 0 {
@@ -125,7 +133,7 @@ func parseWardley(src string) (*Scene, error) {
 				if len(nums) == 2 && text != "" {
 					x, _ := strconv.ParseFloat(strings.TrimSpace(nums[0]), 64)
 					y, _ := strconv.ParseFloat(strings.TrimSpace(nums[1]), 64)
-					extras = append(extras, extraMark{text: text, x: x, y: y, kind: "annotation"})
+					extras = append(extras, extraMark{text: text, num: num, x: x, y: y, kind: "annotation"})
 				}
 			}
 		case strings.HasPrefix(lower, "annotations "):
@@ -235,6 +243,9 @@ func parseWardley(src string) (*Scene, error) {
 		case strings.Contains(line, "+>"):
 			parts := strings.SplitN(line, "+>", 2)
 			links = append(links, link{from: unquote(strings.TrimSpace(parts[0])), to: unquote(strings.TrimSpace(parts[1]))})
+		case strings.Contains(line, "-.->"):
+			parts := strings.SplitN(line, "-.->", 2)
+			links = append(links, link{from: unquote(strings.TrimSpace(parts[0])), to: unquote(strings.TrimSpace(parts[1])), dashed: true})
 		case strings.Contains(line, "-->"):
 			parts := strings.SplitN(line, "-->", 2)
 			links = append(links, link{from: unquote(strings.TrimSpace(parts[0])), to: unquote(strings.TrimSpace(parts[1]))})
@@ -244,7 +255,14 @@ func parseWardley(src string) (*Scene, error) {
 				sep = "→"
 			}
 			parts := strings.SplitN(line, sep, 2)
-			links = append(links, link{from: unquote(strings.TrimSpace(parts[0])), to: unquote(strings.TrimSpace(parts[1]))})
+			from := unquote(strings.TrimSpace(parts[0]))
+			to := strings.TrimSpace(parts[1])
+			label := ""
+			if semi := strings.IndexByte(to, ';'); semi >= 0 {
+				label = unquote(strings.TrimSpace(to[semi+1:]))
+				to = strings.TrimSpace(to[:semi])
+			}
+			links = append(links, link{from: from, to: unquote(to), label: label})
 		}
 	}
 	if len(comps) == 0 && len(notes) == 0 && len(extras) == 0 && len(stages) == 0 && title == "" {
@@ -273,7 +291,11 @@ func parseWardley(src string) (*Scene, error) {
 		a, ok1 := pos[strings.ToLower(l.from)]
 		b, ok2 := pos[strings.ToLower(l.to)]
 		if ok1 && ok2 {
-			scene.addLine(Line{X1: a.X, Y1: a.Y, X2: b.X, Y2: b.Y, Stroke: ColorMuted, Width: 1})
+			line := Line{X1: a.X, Y1: a.Y, X2: b.X, Y2: b.Y, Stroke: ColorMuted, Width: 1}
+			if l.dashed {
+				line.Dash = []float64{4, 3}
+			}
+			scene.addLine(line)
 			if l.label != "" {
 				scene.lineLabel(l.label, (a.X+b.X)/2, (a.Y+b.Y)/2, 9)
 			}
@@ -309,8 +331,15 @@ func parseWardley(src string) (*Scene, error) {
 		if e.kind == "accelerator" {
 			fill = ColorSurface
 		}
-		scene.addRect(Rect{X: x, Y: y - 10, W: w, H: 22, RX: 3, Fill: fill, Stroke: ColorBorder, StrokeSize: 1})
-		scene.addText(Text{X: x + 8, Y: y + 4, Content: e.text, Size: 9, Color: ColorText})
+		if e.kind == "annotation" && e.num != "" {
+			scene.addEllipse(Ellipse{CX: x + 8, CY: y, RX: 8, RY: 8, Fill: ColorAccent, Stroke: ColorAccent, StrokeSize: 1})
+			scene.addText(Text{X: x + 8, Y: y + 3, Content: e.num, Size: 9, Anchor: AnchorMiddle, Color: ColorSurfaceAlt})
+			scene.addText(Text{X: x + 20, Y: y + 3, Content: e.text, Size: 9, Color: ColorText})
+			x += 20
+		} else {
+			scene.addRect(Rect{X: x, Y: y - 10, W: w, H: 22, RX: 3, Fill: fill, Stroke: ColorBorder, StrokeSize: 1})
+			scene.addText(Text{X: x + 8, Y: y + 4, Content: e.text, Size: 9, Color: ColorText})
+		}
 		scene.Nodes = append(scene.Nodes, SceneNode{ID: "wardley-" + e.kind + "-" + sanitizeID(e.text), Label: e.text, X: x + w/2, Y: y})
 	}
 	for _, c := range comps {
@@ -343,6 +372,16 @@ func parseWardley(src string) (*Scene, error) {
 		}
 		scene.addRect(Rect{X: minX - 14, Y: minY - 18, W: maxX - minX + 28, H: maxY - minY + 30, RX: 6, Fill: ColorNone, Stroke: ColorBorder, StrokeSize: 1})
 		scene.addText(Text{X: minX - 10, Y: minY - 24, Content: parent, Size: 9, Color: ColorMuted})
+		var mps []Point
+		for _, m := range members {
+			if p, ok := pos[strings.ToLower(m)]; ok {
+				mps = append(mps, p)
+			}
+		}
+		for i := 0; i+1 < len(mps); i++ {
+			scene.addLine(Line{X1: mps[i].X, Y1: mps[i].Y, X2: mps[i+1].X, Y2: mps[i+1].Y, Stroke: ColorBorder, Width: 1, Dash: []float64{4, 3}})
+			scene.Edges = append(scene.Edges, SceneEdge{From: members[i], To: members[i+1]})
+		}
 	}
 	if annotationBox != nil {
 		x := left + annotationBox.Y*size
@@ -350,7 +389,11 @@ func parseWardley(src string) (*Scene, error) {
 		var items []string
 		for _, e := range extras {
 			if e.kind == "annotation" {
-				items = append(items, e.text)
+				if e.num != "" {
+					items = append(items, e.num+". "+e.text)
+				} else {
+					items = append(items, e.text)
+				}
 			}
 		}
 		h := 20 + float64(len(items))*14

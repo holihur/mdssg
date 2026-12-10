@@ -1504,3 +1504,45 @@ func TestWardleyDecoratorsAndAnnotationsBox(t *testing.T) {
 		t.Fatalf("annotation text missing: %s", labels)
 	}
 }
+
+func TestWardleyNumberedAnnotationsAndPipelineLinks(t *testing.T) {
+	scene := mustRender(t, `wardley-beta
+component Database [0.40, 0.60]
+pipeline Database {
+  component "File System" [0.25]
+  component "SQL DB" [0.50]
+  component "NoSQL" [0.70]
+  component "Cloud DB" [0.85]
+}
+annotations [0.10, 0.20]
+annotation 1,[0.50, 0.50] "Critical component"
+`)
+	if len(scene.Edges) != 3 {
+		t.Fatalf("pipeline evolution links = %d, want 3", len(scene.Edges))
+	}
+	labels := sceneLabels(scene)
+	for _, want := range []string{"1", "Critical component", "1. Critical component"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing annotation label %q in %s", want, labels)
+		}
+	}
+}
+
+func TestWardleySemicolonAndDashedLinks(t *testing.T) {
+	scene := mustRender(t, "wardley-beta\ncomponent A [0.5, 0.5]\ncomponent B [0.6, 0.6]\nA -> B; link label\nA -.-> B\n")
+	if len(scene.Edges) != 2 {
+		t.Fatalf("wardley labeled/dashed edges = %d, want 2: %+v", len(scene.Edges), scene.Edges)
+	}
+	if scene.Edges[0].Label != "link label" {
+		t.Fatalf("semicolon label missing: %+v", scene.Edges[0])
+	}
+	dashed := false
+	for _, l := range scene.Lines {
+		if len(l.Dash) > 0 {
+			dashed = true
+		}
+	}
+	if !dashed {
+		t.Fatal("dashed wardley link not rendered dashed")
+	}
+}
