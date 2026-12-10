@@ -110,6 +110,8 @@ and labels), and **25/42 within 5%** geometry. Documented deviations:
   placeholder scenes
 - `$$...$$` Math labels are shown as plain formula text (no TeX layout engine)
 - wardley `size [w,h]` is parsed but rendered with the fixed scene aspect
+- wardley sourcing decorators `(build)/(buy)/(outsource)/(market)/(inertia)`
+  are parsed but drawn as label metadata, not official symbols
 - official icon packs, HTML label layout and ELK-specific geometry are
   approximated (icons static/vendored; HTML degrades to text in PDF; ELK uses
   Dagre)

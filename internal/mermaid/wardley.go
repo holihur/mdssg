@@ -5,6 +5,13 @@ import (
 	"strings"
 )
 
+func stripWardleyDecorators(s string) string {
+	for _, d := range []string{"(build)", "(buy)", "(outsource)", "(market)", "(inertia)"} {
+		s = strings.ReplaceAll(s, d, "")
+	}
+	return strings.TrimSpace(strings.Join(strings.Fields(s), " "))
+}
+
 func parseWardley(src string) (*Scene, error) {
 	type comp struct {
 		name       string
@@ -114,7 +121,12 @@ func parseWardley(src string) (*Scene, error) {
 				continue
 			}
 			name := unquote(strings.TrimSpace(body[:open]))
-			nums := strings.Trim(body[open:], "[]")
+			closeIdx := strings.IndexByte(body[open:], ']')
+			if closeIdx < 0 {
+				continue
+			}
+			closeIdx += open
+			nums := body[open+1 : closeIdx]
 			parts := strings.Split(nums, ",")
 			// Official order is [visibility, evolution]: the first value is
 			// the vertical axis and the second is the horizontal evolution axis.
@@ -125,22 +137,22 @@ func parseWardley(src string) (*Scene, error) {
 			}
 			label := name
 			offX, offY := 0.0, 0.0
-			if close := strings.IndexByte(body[open:], ']'); close >= 0 {
-				rest := strings.TrimSpace(body[open+close+1:])
-				if lpos := strings.Index(rest, "label ["); lpos >= 0 {
-					if lend := strings.IndexByte(rest[lpos:], ']'); lend >= 0 {
-						nums := strings.Split(rest[lpos+7:lpos+lend], ",")
-						if len(nums) == 2 {
-							offX, _ = strconv.ParseFloat(strings.TrimSpace(nums[0]), 64)
-							offY, _ = strconv.ParseFloat(strings.TrimSpace(nums[1]), 64)
-						}
-						rest = strings.TrimSpace(rest[:lpos] + rest[lpos+lend+1:])
+			rest := strings.TrimSpace(body[closeIdx+1:])
+			if lpos := strings.Index(rest, "label ["); lpos >= 0 {
+				if lend := strings.IndexByte(rest[lpos:], ']'); lend >= 0 {
+					nums := strings.Split(rest[lpos+7:lpos+lend], ",")
+					if len(nums) == 2 {
+						offX, _ = strconv.ParseFloat(strings.TrimSpace(nums[0]), 64)
+						offY, _ = strconv.ParseFloat(strings.TrimSpace(nums[1]), 64)
 					}
-				}
-				if rest != "" {
-					label += " " + rest
+					rest = strings.TrimSpace(rest[:lpos] + rest[lpos+lend+1:])
 				}
 			}
+			label = name
+			if rest != "" {
+				label += " " + rest
+			}
+			label = stripWardleyDecorators(label)
 			comps = append(comps, comp{name: name, label: label, x: evolution, y: visibility, offX: offX, offY: offY})
 		case strings.HasPrefix(lower, "evolve "):
 			rest := strings.TrimSpace(line[len("evolve "):])
@@ -238,7 +250,6 @@ func parseWardley(src string) (*Scene, error) {
 		tx := left + e.x*size
 		scene.addLine(Line{X1: p.X, Y1: p.Y, X2: tx, Y2: p.Y, Stroke: ColorAccent, Width: 1.2, Dash: []float64{4, 3}})
 		scene.addPolygon(arrowPolygon(Point{X: tx, Y: p.Y}, p, 7))
-		scene.addText(Text{X: tx + 6, Y: p.Y - 6, Content: "evolve", Size: 9, Color: ColorAccent})
 	}
 	for _, n := range notes {
 		x := left + n.x*size

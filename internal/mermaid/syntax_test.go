@@ -1429,8 +1429,8 @@ A --> B
 	if strings.Contains(labels, "label [") {
 		t.Fatalf("wardley label positioning leaked: %s", labels)
 	}
-	if !strings.Contains(labels, "Web App (build)") {
-		t.Fatalf("wardley component method/label missing: %s", labels)
+	if !strings.Contains(labels, "Web App") {
+		t.Fatalf("wardley component label missing: %s", labels)
 	}
 }
 
