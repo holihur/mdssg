@@ -516,6 +516,7 @@ func cleanVisibleText(s string) string {
 		s = s[:i] + repl + s[j+1:]
 	}
 	s = strings.ReplaceAll(s, "**", "")
+	s = strings.ReplaceAll(s, "$$", "")
 	s = stripEmphasis(s, '*')
 	s = stripEmphasis(s, '_')
 	s = strings.ReplaceAll(s, "`", "")

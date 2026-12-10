@@ -438,12 +438,12 @@ func TestKanbanIndentationAndMetadata(t *testing.T) {
   style n1 stroke:#AA00FF
 `)
 	labels := sceneLabels(scene)
-	for _, want := range []string{"Todo", "Create JISON", "Update DB function", "In progress", "Design grammar"} {
+	for _, want := range []string{"Todo", "Create JISON", "Update DB function", "In progress", "Design grammar", "assigned: knsv", "priority: high"} {
 		if !strings.Contains(labels, want) {
 			t.Errorf("missing kanban label %q in %s", want, labels)
 		}
 	}
-	for _, bad := range []string{"id1[Todo]", "id2@{", "assigned:", "style n1"} {
+	for _, bad := range []string{"id1[Todo]", "id2@{", "style n1"} {
 		if strings.Contains(labels, bad) {
 			t.Errorf("kanban syntax leaked %q: %s", bad, labels)
 		}
@@ -1301,13 +1301,10 @@ func TestGitGraphInitMainBranch(t *testing.T) {
 func TestKanbanInlineMetadataCard(t *testing.T) {
 	scene := mustRender(t, "kanban\ntodo[Todo]\n  id3[Update Database Function]@{ ticket: MC-2037, assigned: 'knsv' }\n")
 	labels := sceneLabels(scene)
-	for _, want := range []string{"Todo", "Update Database Function"} {
+	for _, want := range []string{"Todo", "Update Database Function", "ticket: MC-2037", "assigned: knsv"} {
 		if !strings.Contains(labels, want) {
-			t.Errorf("missing kanban card %q in %s", want, labels)
+			t.Errorf("missing kanban card/metadata %q in %s", want, labels)
 		}
-	}
-	if strings.Contains(labels, "ticket") {
-		t.Fatalf("kanban metadata leaked: %s", labels)
 	}
 }
 
@@ -1346,5 +1343,71 @@ func TestC4DeploymentTypeFields(t *testing.T) {
 	scene := mustRender(t, "C4Deployment\nDeployment_Node(mob, \"Customer's mobile device\", \"Apple IOS or Android\") {\n Container(mobile, \"Mobile App\", \"Xamarin\", \"desc\")\n}\n")
 	if !strings.Contains(sceneLabels(scene), "Apple IOS or Android") {
 		t.Fatalf("C4 deployment type missing: %s", sceneLabels(scene))
+	}
+}
+
+func TestFlowchartSecondMultilineSubgraph(t *testing.T) {
+	scene := mustRender(t, `flowchart LR
+subgraph "One"
+  a("`+"`"+`The **cat**
+  in the hat`+"`"+`") -- "edge label" --> b{{"`+"`"+`The **dog** in the hog`+"`"+`"}}
+end
+subgraph "`+"`"+`**Two**`+"`"+`"
+  c("`+"`"+`The **cat**
+  in the hat`+"`"+`") -- "`+"`"+`Bold **edge label**`+"`"+`" --> d("The dog in the hog")
+end
+`)
+	if len(scene.Nodes) != 4 || len(scene.Edges) != 2 {
+		t.Fatalf("second multiline subgraph nodes/edges = %d/%d, want 4/2: %+v", len(scene.Nodes), len(scene.Edges), scene.Nodes)
+	}
+	labels := sceneLabels(scene)
+	if !strings.Contains(labels, "Bold edge label") {
+		t.Fatalf("bold edge label missing: %s", labels)
+	}
+}
+
+func TestWardleyAnnotationsAcceleratorsEvolution(t *testing.T) {
+	scene := mustRender(t, `wardley-beta
+evolution Genesis@0.25 -> Custom@0.5 -> Product@0.75 -> Commodity@1.0
+component "Mobile App" [0.80, 0.85] (build)
+accelerator "Cloud Native" [0.20, 0.85]
+deaccelerator "Legacy Data" [0.45, 0.35]
+annotation 1,[0.70, 0.60] "Integration layer"
+`)
+	labels := sceneLabels(scene)
+	for _, want := range []string{"Genesis", "Custom", "Product", "Commodity", "Cloud Native", "Legacy Data", "Integration layer"} {
+		if !strings.Contains(labels, want) {
+			t.Errorf("missing wardley label %q in %s", want, labels)
+		}
+	}
+}
+
+func TestArchitectureJunctionsHidden(t *testing.T) {
+	scene := mustRender(t, `architecture-beta
+service left(disk)[Left]
+service right(disk)[Right]
+junction center
+left:R -- L:center
+center:R -- L:right
+`)
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "center") {
+		t.Fatalf("architecture junction leaked as visible text: %s", labels)
+	}
+	for _, n := range scene.Nodes {
+		if n.Label == "center" {
+			t.Fatalf("architecture junction leaked as node: %+v", n)
+		}
+	}
+}
+
+func TestMathLabelsPlainText(t *testing.T) {
+	scene := mustRender(t, "flowchart TD\nA[\"$$x^2$$\"] --> B[ok]\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "$$") {
+		t.Fatalf("math delimiters leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "x^2") {
+		t.Fatalf("math content missing: %s", labels)
 	}
 }

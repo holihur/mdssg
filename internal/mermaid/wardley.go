@@ -7,8 +7,18 @@ import (
 
 func parseWardley(src string) (*Scene, error) {
 	type comp struct {
-		name string
+		name  string
+		label string
+		x, y  float64
+	}
+	type extraMark struct {
+		text string
 		x, y float64
+		kind string
+	}
+	type evolutionStage struct {
+		label string
+		x     float64
 	}
 	var comps []comp
 	type link struct{ from, to, label string }
@@ -24,6 +34,8 @@ func parseWardley(src string) (*Scene, error) {
 	}
 	var evolves []evolveMark
 	var notes []noteMark
+	var extras []extraMark
+	var stages []evolutionStage
 	title := ""
 	for _, raw := range strings.Split(src, "\n") {
 		line := stripMermaidComment(strings.TrimSpace(raw))
@@ -40,6 +52,58 @@ func parseWardley(src string) (*Scene, error) {
 			continue
 		}
 		switch {
+		case strings.HasPrefix(lower, "evolution "):
+			rest := strings.TrimSpace(line[len("evolution "):])
+			for i, part := range strings.Split(rest, "->") {
+				part = strings.TrimSpace(part)
+				label := part
+				x := float64(i) / 3
+				if at := strings.IndexByte(part, '@'); at >= 0 {
+					label = strings.TrimSpace(part[:at])
+					if v, err := strconv.ParseFloat(strings.TrimSpace(part[at+1:]), 64); err == nil {
+						x = v
+					}
+				}
+				stages = append(stages, evolutionStage{label: label, x: x})
+			}
+		case strings.HasPrefix(lower, "accelerator "), strings.HasPrefix(lower, "deaccelerator "):
+			kind := "accelerator"
+			prefix := "accelerator "
+			if strings.HasPrefix(lower, "deaccelerator ") {
+				kind, prefix = "deaccelerator", "deaccelerator "
+			}
+			rest := strings.TrimSpace(line[len(prefix):])
+			open := strings.LastIndexByte(rest, '[')
+			if open > 0 {
+				text := unquote(strings.TrimSpace(rest[:open]))
+				nums := strings.Split(strings.Trim(rest[open:], "[]"), ",")
+				if len(nums) == 2 {
+					x, _ := strconv.ParseFloat(strings.TrimSpace(nums[0]), 64)
+					y, _ := strconv.ParseFloat(strings.TrimSpace(nums[1]), 64)
+					extras = append(extras, extraMark{text: text, x: x, y: y, kind: kind})
+				}
+			}
+		case strings.HasPrefix(lower, "annotation "):
+			rest := strings.TrimSpace(line[len("annotation "):])
+			open := strings.IndexByte(rest, '[')
+			close := strings.IndexByte(rest, ']')
+			if open >= 0 && close > open {
+				text := ""
+				if q := strings.IndexAny(rest[close+1:], `"'`); q >= 0 {
+					q += close + 1
+					if end := strings.IndexByte(rest[q+1:], rest[q]); end >= 0 {
+						text = rest[q+1 : q+1+end]
+					}
+				}
+				nums := strings.Split(rest[open+1:close], ",")
+				if len(nums) == 2 && text != "" {
+					x, _ := strconv.ParseFloat(strings.TrimSpace(nums[0]), 64)
+					y, _ := strconv.ParseFloat(strings.TrimSpace(nums[1]), 64)
+					extras = append(extras, extraMark{text: text, x: x, y: y, kind: "annotation"})
+				}
+			}
+		case strings.HasPrefix(lower, "annotations "), strings.HasPrefix(lower, "size "):
+			continue
 		case strings.HasPrefix(lower, "title "):
 			title = unquote(strings.TrimSpace(line[6:]))
 		case strings.HasPrefix(lower, "anchor "), strings.HasPrefix(lower, "component "):
@@ -56,7 +120,14 @@ func parseWardley(src string) (*Scene, error) {
 			if len(parts) > 1 {
 				y, _ = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
 			}
-			comps = append(comps, comp{name: name, x: x, y: y})
+			label := name
+			if close := strings.IndexByte(body[open:], ']'); close >= 0 {
+				rest := strings.TrimSpace(body[open+close+1:])
+				if rest != "" {
+					label += " " + rest
+				}
+			}
+			comps = append(comps, comp{name: name, label: label, x: x, y: y})
 		case strings.HasPrefix(lower, "evolve "):
 			rest := strings.TrimSpace(line[len("evolve "):])
 			fields := strings.Fields(rest)
@@ -127,7 +198,7 @@ func parseWardley(src string) (*Scene, error) {
 		p := Point{X: left + c.x*size, Y: top + (1-c.y)*size}
 		pos[strings.ToLower(c.name)] = p
 		scene.addEllipse(Ellipse{CX: p.X, CY: p.Y, RX: 5, RY: 5, Fill: ColorAccent, Stroke: ColorAccent, StrokeSize: 1})
-		scene.addText(Text{X: p.X + 8, Y: p.Y + 4, Content: c.name, Size: 10, Color: ColorText})
+		scene.addText(Text{X: p.X + 8, Y: p.Y + 4, Content: c.label, Size: 10, Color: ColorText})
 	}
 	for _, l := range links {
 		a, ok1 := pos[strings.ToLower(l.from)]
@@ -157,9 +228,25 @@ func parseWardley(src string) (*Scene, error) {
 		scene.addText(Text{X: x + 8, Y: y + 4, Content: n.text, Size: 9, Color: ColorText})
 		scene.Nodes = append(scene.Nodes, SceneNode{ID: "note-" + sanitizeID(n.text), Label: n.text, X: x + w/2, Y: y})
 	}
+	for _, st := range stages {
+		x := left + st.x*size
+		scene.addText(Text{X: x, Y: top + size + 34, Content: st.label, Size: 9, Anchor: AnchorMiddle, Color: ColorMuted})
+	}
+	for _, e := range extras {
+		x := left + e.x*size
+		y := top + (1-e.y)*size
+		w := maxFloat(80, textWidth(e.text, 9)+16)
+		fill := ColorSurfaceAlt
+		if e.kind == "accelerator" {
+			fill = ColorSurface
+		}
+		scene.addRect(Rect{X: x, Y: y - 10, W: w, H: 22, RX: 3, Fill: fill, Stroke: ColorBorder, StrokeSize: 1})
+		scene.addText(Text{X: x + 8, Y: y + 4, Content: e.text, Size: 9, Color: ColorText})
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: "wardley-" + e.kind + "-" + sanitizeID(e.text), Label: e.text, X: x + w/2, Y: y})
+	}
 	for _, c := range comps {
 		p := Point{X: left + c.x*size, Y: top + (1-c.y)*size}
-		scene.Nodes = append(scene.Nodes, SceneNode{ID: "wardley-" + sanitizeID(c.name), Label: c.name, X: p.X, Y: p.Y})
+		scene.Nodes = append(scene.Nodes, SceneNode{ID: "wardley-" + sanitizeID(c.name), Label: c.label, X: p.X, Y: p.Y})
 	}
 	scene.Width = left + size + margin
 	scene.Height = top + size + 40

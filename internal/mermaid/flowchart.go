@@ -63,6 +63,7 @@ type flowNode struct {
 	icon      string
 	img       string
 	bold      bool
+	hidden    bool
 }
 
 type flowCluster struct {
@@ -461,8 +462,8 @@ func (p *flowParser) parseNodeRef(s string, pos int) (*flowNode, int, bool) {
 				label, shape, end = rest[1:idx], shapeRect, pos+idx+1
 			}
 		case strings.HasPrefix(rest, "(\""):
-			if idx := strings.LastIndex(rest, "\")"); idx >= 0 {
-				label, shape, end = rest[2:idx], shapeRound, pos+idx+2
+			if idx := strings.Index(rest[2:], "\")"); idx >= 0 {
+				label, shape, end = rest[2:2+idx], shapeRound, pos+2+idx+2
 			}
 		case strings.HasPrefix(rest, "("):
 			if idx := strings.Index(rest, ")"); idx >= 0 {
@@ -703,9 +704,14 @@ func joinBacktickLines(lines []string) []string {
 	var out []string
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
-		for strings.Count(line, "`")%2 == 1 && i+1 < len(lines) {
-			i++
-			line += "\n" + lines[i]
+		if strings.Count(line, "`")%2 == 1 {
+			for i+1 < len(lines) {
+				i++
+				line += "\n" + lines[i]
+				if strings.Contains(lines[i], "`") {
+					break
+				}
+			}
 		}
 		out = append(out, line)
 	}
@@ -945,6 +951,10 @@ func (p *flowParser) measure() {
 			n.w, n.h = 0, 0
 			continue
 		}
+		if n.hidden {
+			n.w, n.h = 1, 1
+			continue
+		}
 		n.lines = labelLines(n.label)
 		if len(n.lines) == 0 {
 			n.lines = []string{""}
@@ -1050,7 +1060,7 @@ func (p *flowParser) layout(direction string) *Scene {
 	}
 	s := &Scene{Width: g.Graph().Width, Height: g.Graph().Height}
 	for _, n := range p.order {
-		if n.cluster != nil {
+		if n.cluster != nil || n.hidden {
 			continue
 		}
 		s.Nodes = append(s.Nodes, SceneNode{ID: n.id, Label: n.label, X: n.x, Y: n.y, W: n.w, H: n.h})
@@ -1066,7 +1076,7 @@ func (p *flowParser) layout(direction string) *Scene {
 		s.drawCluster(c)
 	}
 	for _, n := range p.order {
-		if n.cluster != nil {
+		if n.cluster != nil || n.hidden {
 			continue
 		}
 		s.drawNode(n)

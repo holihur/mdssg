@@ -28,6 +28,14 @@ func parseArchitecture(src string) (*Scene, error) {
 			}
 			continue
 		}
+		if strings.HasPrefix(lower, "junction ") {
+			id := strings.TrimSpace(line[len("junction "):])
+			n := p.node(id)
+			n.hidden = true
+			n.shape = shapeText
+			n.label = ""
+			continue
+		}
 		if strings.HasPrefix(lower, "service ") {
 			rest := strings.TrimSpace(line[len("service "):])
 			in := ""
