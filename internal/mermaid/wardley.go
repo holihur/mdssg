@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+func visibilityValue(s string) float64 {
+	v, _ := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return v
+}
+
 func stripWardleyDecorators(s string) string {
 	for _, d := range []string{"(build)", "(buy)", "(outsource)", "(market)", "(inertia)"} {
 		s = strings.ReplaceAll(s, d, "")
@@ -32,6 +37,10 @@ func parseWardley(src string) (*Scene, error) {
 	type link struct{ from, to, label string }
 	var links []link
 	inPipeline := false
+	pipelineParent := ""
+	pipelineVisibility := 0.5
+	pipelineMembers := map[string][]string{}
+	var annotationBox *Point
 	type evolveMark struct {
 		name string
 		x    float64
@@ -52,11 +61,20 @@ func parseWardley(src string) (*Scene, error) {
 		}
 		lower := strings.ToLower(line)
 		if strings.HasPrefix(lower, "pipeline ") {
+			pipelineParent = unquote(strings.TrimSpace(strings.TrimSuffix(line[len("pipeline "):], "{")))
 			inPipeline = true
+			pipelineVisibility = 0.5
+			for _, c := range comps {
+				if strings.EqualFold(c.name, pipelineParent) {
+					pipelineVisibility = c.y
+					break
+				}
+			}
 			continue
 		}
 		if inPipeline && line == "}" {
 			inPipeline = false
+			pipelineParent = ""
 			continue
 		}
 		switch {
@@ -110,7 +128,19 @@ func parseWardley(src string) (*Scene, error) {
 					extras = append(extras, extraMark{text: text, x: x, y: y, kind: "annotation"})
 				}
 			}
-		case strings.HasPrefix(lower, "annotations "), strings.HasPrefix(lower, "size "):
+		case strings.HasPrefix(lower, "annotations "):
+			rest := strings.TrimSpace(line[len("annotations "):])
+			if open := strings.IndexByte(rest, '['); open >= 0 {
+				if close := strings.IndexByte(rest[open:], ']'); close >= 0 {
+					nums := strings.Split(rest[open+1:open+close], ",")
+					if len(nums) == 2 {
+						x, _ := strconv.ParseFloat(strings.TrimSpace(nums[0]), 64)
+						y, _ := strconv.ParseFloat(strings.TrimSpace(nums[1]), 64)
+						annotationBox = &Point{X: x, Y: y}
+					}
+				}
+			}
+		case strings.HasPrefix(lower, "size "):
 			continue
 		case strings.HasPrefix(lower, "title "):
 			title = unquote(strings.TrimSpace(line[6:]))
@@ -132,7 +162,12 @@ func parseWardley(src string) (*Scene, error) {
 			// the vertical axis and the second is the horizontal evolution axis.
 			visibility, _ := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
 			evolution := 0.5
-			if len(parts) > 1 {
+			if inPipeline {
+				// Pipeline children share the parent's visibility and their one
+				// coordinate is the evolution position.
+				visibility = pipelineVisibility
+				evolution = visibilityValue(parts[0])
+			} else if len(parts) > 1 {
 				evolution, _ = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
 			}
 			label := name
@@ -154,6 +189,9 @@ func parseWardley(src string) (*Scene, error) {
 			}
 			label = stripWardleyDecorators(label)
 			comps = append(comps, comp{name: name, label: label, x: evolution, y: visibility, offX: offX, offY: offY})
+			if inPipeline && pipelineParent != "" {
+				pipelineMembers[pipelineParent] = append(pipelineMembers[pipelineParent], name)
+			}
 		case strings.HasPrefix(lower, "evolve "):
 			rest := strings.TrimSpace(line[len("evolve "):])
 			fields := strings.Fields(rest)
@@ -209,7 +247,7 @@ func parseWardley(src string) (*Scene, error) {
 			links = append(links, link{from: unquote(strings.TrimSpace(parts[0])), to: unquote(strings.TrimSpace(parts[1]))})
 		}
 	}
-	if len(comps) == 0 && title == "" {
+	if len(comps) == 0 && len(notes) == 0 && len(extras) == 0 && len(stages) == 0 && title == "" {
 		return nil, errEmpty("wardley")
 	}
 	const (
@@ -252,8 +290,8 @@ func parseWardley(src string) (*Scene, error) {
 		scene.addPolygon(arrowPolygon(Point{X: tx, Y: p.Y}, p, 7))
 	}
 	for _, n := range notes {
-		x := left + n.x*size
-		y := top + (1-n.y)*size
+		x := left + n.y*size
+		y := top + (1-n.x)*size
 		w := maxFloat(90, textWidth(n.text, 9)+16)
 		scene.addRect(Rect{X: x, Y: y - 10, W: w, H: 22, RX: 3, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1})
 		scene.addText(Text{X: x + 8, Y: y + 4, Content: n.text, Size: 9, Color: ColorText})
@@ -264,8 +302,8 @@ func parseWardley(src string) (*Scene, error) {
 		scene.addText(Text{X: x, Y: top + size + 34, Content: st.label, Size: 9, Anchor: AnchorMiddle, Color: ColorMuted})
 	}
 	for _, e := range extras {
-		x := left + e.x*size
-		y := top + (1-e.y)*size
+		x := left + e.y*size
+		y := top + (1-e.x)*size
 		w := maxFloat(80, textWidth(e.text, 9)+16)
 		fill := ColorSurfaceAlt
 		if e.kind == "accelerator" {
@@ -278,6 +316,49 @@ func parseWardley(src string) (*Scene, error) {
 	for _, c := range comps {
 		p := Point{X: left + c.x*size, Y: top + (1-c.y)*size}
 		scene.Nodes = append(scene.Nodes, SceneNode{ID: "wardley-" + sanitizeID(c.name), Label: c.label, X: p.X, Y: p.Y})
+	}
+	for parent, members := range pipelineMembers {
+		if len(members) == 0 {
+			continue
+		}
+		minX, maxX, minY, maxY := 1e9, -1e9, 1e9, -1e9
+		for _, m := range members {
+			if p, ok := pos[strings.ToLower(m)]; ok {
+				if p.X < minX {
+					minX = p.X
+				}
+				if p.X > maxX {
+					maxX = p.X
+				}
+				if p.Y < minY {
+					minY = p.Y
+				}
+				if p.Y > maxY {
+					maxY = p.Y
+				}
+			}
+		}
+		if maxX < minX {
+			continue
+		}
+		scene.addRect(Rect{X: minX - 14, Y: minY - 18, W: maxX - minX + 28, H: maxY - minY + 30, RX: 6, Fill: ColorNone, Stroke: ColorBorder, StrokeSize: 1})
+		scene.addText(Text{X: minX - 10, Y: minY - 24, Content: parent, Size: 9, Color: ColorMuted})
+	}
+	if annotationBox != nil {
+		x := left + annotationBox.Y*size
+		y := top + (1-annotationBox.X)*size
+		var items []string
+		for _, e := range extras {
+			if e.kind == "annotation" {
+				items = append(items, e.text)
+			}
+		}
+		h := 20 + float64(len(items))*14
+		w := 150.0
+		scene.addRect(Rect{X: x, Y: y, W: w, H: h, RX: 4, Fill: ColorSurfaceAlt, Stroke: ColorBorder, StrokeSize: 1})
+		for i, item := range items {
+			scene.addText(Text{X: x + 8, Y: y + 16 + float64(i)*14, Content: item, Size: 9, Color: ColorText})
+		}
 	}
 	scene.Width = left + size + margin
 	scene.Height = top + size + 40

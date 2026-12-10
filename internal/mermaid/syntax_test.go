@@ -1448,3 +1448,59 @@ func TestWardleyCoordinateAxes(t *testing.T) {
 		t.Errorf("visibility axis order wrong: low=%v high=%v", low.Y, high.Y)
 	}
 }
+
+func TestWardleyPipelineSharesVisibility(t *testing.T) {
+	scene := mustRender(t, `wardley-beta
+component Database [0.40, 0.60]
+pipeline Database {
+  component "File System" [0.25]
+  component "SQL DB" [0.50]
+  component "NoSQL" [0.70]
+  component "Cloud DB" [0.85]
+}
+`)
+	var y0 float64
+	var xs []float64
+	for _, n := range scene.Nodes {
+		if strings.HasPrefix(n.ID, "wardley-") && n.Label != "Database" {
+			if y0 == 0 {
+				y0 = n.Y
+			}
+			if n.Y != y0 {
+				t.Errorf("pipeline component %s y=%v, want %v", n.Label, n.Y, y0)
+			}
+			xs = append(xs, n.X)
+		}
+	}
+	if len(xs) != 4 {
+		t.Fatalf("pipeline components = %d, want 4", len(xs))
+	}
+	for i := 1; i < len(xs); i++ {
+		if xs[i] <= xs[i-1] {
+			t.Errorf("pipeline evolution order wrong: %v", xs)
+		}
+	}
+}
+
+func TestWardleyNoteAndAcceleratorAxes(t *testing.T) {
+	scene := mustRender(t, "wardley-beta\nnote \"A\" [0.20, 0.80]\naccelerator \"B\" [0.80, 0.20]\n")
+	byID := map[string]SceneNode{}
+	for _, n := range scene.Nodes {
+		byID[n.ID] = n
+	}
+	a, b := byID["note-A"], byID["wardley-accelerator-B"]
+	if a.X <= b.X || a.Y <= b.Y {
+		t.Errorf("note/accelerator axes not mapped as [visibility, evolution]: A=%+v B=%+v", a, b)
+	}
+}
+
+func TestWardleyDecoratorsAndAnnotationsBox(t *testing.T) {
+	scene := mustRender(t, "wardley-beta\ncomponent A [0.5, 0.5] (build) (inertia)\nannotations [0.10, 0.20]\nannotation 1,[0.50, 0.50] \"Critical component\"\n")
+	labels := sceneLabels(scene)
+	if strings.Contains(labels, "(build)") || strings.Contains(labels, "(inertia)") {
+		t.Fatalf("wardley decorators leaked: %s", labels)
+	}
+	if !strings.Contains(labels, "Critical component") {
+		t.Fatalf("annotation text missing: %s", labels)
+	}
+}
