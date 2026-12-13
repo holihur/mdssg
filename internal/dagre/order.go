@@ -174,9 +174,6 @@ func reorderLayer(g *Graph, layers [][]string, rank int, edges func(string) []Ed
 			layer[i] = e.v
 		}
 	}
-	for i, e := range entries {
-		layer[i] = e.v
-	}
 }
 
 // CrossCount returns the weighted number of edge crossings in a layering.

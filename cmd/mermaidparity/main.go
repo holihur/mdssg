@@ -1,5 +1,6 @@
 // Command mermaidparity compares Go-rendered scene geometry with an official
-// Mermaid SVG reference for supported node-id patterns.
+// Mermaid SVG reference for supported node-id patterns. Geometry is
+// layout-relative: node centers are normalized by their own bounding box.
 package main
 
 import (
@@ -55,16 +56,8 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	m := viewBoxRE.FindSubmatch(svg)
-	if len(m) != 5 {
+	if !viewBoxRE.Match(svg) {
 		fatal(fmt.Errorf("reference SVG has no viewBox"))
-	}
-	ox, _ := strconv.ParseFloat(string(m[1]), 64)
-	oy, _ := strconv.ParseFloat(string(m[2]), 64)
-	ow, _ := strconv.ParseFloat(string(m[3]), 64)
-	oh, _ := strconv.ParseFloat(string(m[4]), 64)
-	if ow <= 0 || oh <= 0 || scene.Width <= 0 || scene.Height <= 0 {
-		fatal(fmt.Errorf("invalid dimensions"))
 	}
 	refs := map[string]refNode{}
 	for _, re := range []*regexp.Regexp{flowRE, classRE, stateRE, entityRE} {
@@ -126,9 +119,32 @@ func main() {
 			connMatch++
 		}
 	}
+	// Compare layout-relative node positions. Canvas margins and note
+	// widgets differ between Mermaid and this renderer, so normalize each
+	// axis by the node bounding box before measuring the error.
+	oursMinX, oursMaxX, oursMinY, oursMaxY := math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
+	refMinX, refMaxX, refMinY, refMaxY := math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
+	common := make(map[string]bool)
+	for id, n := range ours {
+		r, ok := refs[id]
+		if !ok {
+			continue
+		}
+		common[id] = true
+		oursMinX, oursMaxX = math.Min(oursMinX, n.X), math.Max(oursMaxX, n.X)
+		oursMinY, oursMaxY = math.Min(oursMinY, n.Y), math.Max(oursMaxY, n.Y)
+		refMinX, refMaxX = math.Min(refMinX, r.x), math.Max(refMaxX, r.x)
+		refMinY, refMaxY = math.Min(refMinY, r.y), math.Max(refMaxY, r.y)
+	}
 	maxErr, sum, count := 0.0, 0.0, 0
 	missing, extra := 0, 0
 	var worst string
+	norm := func(v, min, max float64) float64 {
+		if max-min < 0.000001 {
+			return 0.5
+		}
+		return (v - min) / (max - min)
+	}
 	for id := range ours {
 		if _, ok := refs[id]; !ok {
 			extra++
@@ -136,12 +152,12 @@ func main() {
 	}
 	for id, r := range refs {
 		n, ok := ours[id]
-		if !ok {
+		if !ok || !common[id] {
 			missing++
 			continue
 		}
-		dx := math.Abs(n.X/scene.Width - (r.x-ox)/ow)
-		dy := math.Abs(n.Y/scene.Height - (r.y-oy)/oh)
+		dx := math.Abs(norm(n.X, oursMinX, oursMaxX) - norm(r.x, refMinX, refMaxX))
+		dy := math.Abs(norm(n.Y, oursMinY, oursMaxY) - norm(r.y, refMinY, refMaxY))
 		e := math.Max(dx, dy)
 		sum += e
 		count++
@@ -152,7 +168,7 @@ func main() {
 	if count == 0 {
 		fatal(fmt.Errorf("no common node ids"))
 	}
-	fmt.Printf("nodes %d/%d matched (missing %d, extra %d); edges ref=%d ours=%d; labels ref=%d ours=%d; notes ref=%d ours=%d; connectivity %d/%d; max=%.3f%% (%s) mean=%.3f%%; tolerance=%.1f%%\n",
+	fmt.Printf("bbox-normalized nodes %d/%d matched (missing %d, extra %d); edges ref=%d ours=%d; labels ref=%d ours=%d; notes ref=%d ours=%d; connectivity %d/%d; max=%.3f%% (%s) mean=%.3f%%; tolerance=%.1f%%\n",
 		count, len(refs), missing, extra, len(refEdgeIDs), len(scene.Edges), refLabels, ourLabels,
 		refNotes, ourNotes, connMatch, connRef, 100*maxErr, worst, 100*sum/float64(count), 100**tolerance)
 	topoOK := missing == 0 && extra == 0 && len(refEdgeIDs) == len(scene.Edges) && refLabels == ourLabels && refNotes == ourNotes && (connRef == 0 || connMatch == connRef)

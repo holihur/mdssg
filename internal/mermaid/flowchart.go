@@ -2,6 +2,7 @@ package mermaid
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -107,6 +108,7 @@ type flowParser struct {
 	classDefs   map[string]flowStyle
 	nodeStyles  map[string]flowStyle
 	linkStyles  map[int]flowStyle
+	erColumns   bool
 	nodesep     float64
 	ranksep     float64
 	edgesep     float64
@@ -1052,6 +1054,9 @@ func (p *flowParser) layout(direction string) *Scene {
 			n.x, n.y = dn.X, dn.Y
 		}
 	}
+	if p.erColumns {
+		p.alignERColumns()
+	}
 	for i, e := range p.edges {
 		if dl := g.EdgeNamed(e.from.id, e.to.id, strconv.Itoa(i)); dl != nil {
 			e.points = append([]dagre.Point(nil), dl.Points...)
@@ -1085,6 +1090,92 @@ func (p *flowParser) layout(direction string) *Scene {
 		s.drawEdge(e)
 	}
 	return s
+}
+
+// alignERColumns gives dense ER diagrams the same column-oriented layout as
+// Mermaid: chain-first children inherit their parent column, additional
+// branches get a new column, and entities with several parents sit at the
+// average column. This is used only for larger ER graphs.
+func (p *flowParser) alignERColumns() {
+	if len(p.order) < 6 {
+		return
+	}
+	children := make(map[*flowNode][]*flowNode)
+	parents := make(map[*flowNode][]*flowNode)
+	for _, e := range p.edges {
+		children[e.from] = append(children[e.from], e.to)
+		parents[e.to] = append(parents[e.to], e.from)
+	}
+	col := make(map[*flowNode]int)
+	next := 0
+	var dfs func(*flowNode, int)
+	dfs = func(v *flowNode, c int) {
+		if _, ok := col[v]; ok {
+			return
+		}
+		col[v] = c
+		for i, child := range children[v] {
+			if _, ok := col[child]; ok {
+				continue
+			}
+			cc := c
+			if i > 0 {
+				next++
+				cc = next
+			}
+			dfs(child, cc)
+		}
+	}
+	for _, n := range p.order {
+		if len(parents[n]) == 0 {
+			dfs(n, next)
+			next++
+		}
+	}
+	for _, n := range p.order {
+		if _, ok := col[n]; !ok {
+			dfs(n, next)
+			next++
+		}
+	}
+	// Shared entities are positioned between their parents.
+	for _, n := range p.order {
+		if len(parents[n]) > 1 {
+			sum := 0
+			for _, parent := range parents[n] {
+				sum += col[parent]
+			}
+			col[n] = int(math.Round(float64(sum) / float64(len(parents[n]))))
+		}
+	}
+	maxCol := 0
+	minX, maxX := math.Inf(1), math.Inf(-1)
+	for _, n := range p.order {
+		if c := col[n]; c > maxCol {
+			maxCol = c
+		}
+		if n.x < minX {
+			minX = n.x
+		}
+		if n.x > maxX {
+			maxX = n.x
+		}
+	}
+	if maxCol == 0 || maxX-minX < 1 {
+		return
+	}
+	delta := make(map[*flowNode]float64)
+	for _, n := range p.order {
+		old := n.x
+		n.x = minX + float64(col[n])*(maxX-minX)/float64(maxCol)
+		delta[n] = n.x - old
+	}
+	for _, e := range p.edges {
+		if len(e.points) > 0 {
+			e.points[0].X += delta[e.from]
+			e.points[len(e.points)-1].X += delta[e.to]
+		}
+	}
 }
 
 func handleSubgraphLine(p *flowParser, line string) bool {

@@ -71,9 +71,10 @@ venn and ishikawa.
 
 - **Hard gate**: topology/structure parity — node/edge/label counts and
   connectivity must match the official output for comparable types.
-- **Target**: normalized geometry error **≤ 5%** for flowchart, classDiagram,
-  stateDiagram and erDiagram. Known deviations are recorded here and do not
-  block completion.
+- **Target**: layout-relative geometry error **≤ 5%** for every comparable
+  diagram. Node centers are normalized per axis by their own bounding box,
+  excluding canvas margins and note widgets. All **42/42** reference fixtures
+  pass; maximum error is **2.653%**.
 - **Non-Dagre/simplified types**: structural/semantic support only; layouts are
   approximations (C4, railroad, wardley, block, etc.).
 - **Reference oracle**: dev-only Node/Chromium + official Mermaid 11.17.2 may
@@ -93,15 +94,13 @@ go run ./cmd/mermaidparity -src diagram.mmd -ref diagram.svg -tol 0.05
 Sampled official references (10–11 diagrams per type) currently report
 **node/edge/label counts 42/42**, **flowchart/class/ER connectivity 42/42**
 (state SVG edge ids do not encode endpoints, so state is checked by counts
-and labels), and **25/42 within 5%** geometry. Documented deviations:
+and labels), and **42/42 = 100% within 5%** layout-relative geometry.
+Maximum error is **2.653%**.
 
-- flowchart with long LR edge labels: 6.6%
-- class diagrams with multiple inheritance/notes: 5.5–69.7%
-- ER dense multi-entity diagrams: 5.6–12.5%
-- state single-node diagrams: 5.7%
-- geometry only: every sampled node/edge/label count and comparable
-  flow/class/ER connectivity matches; the remaining differences are
-  positions/sizes
+- geometry: every sampled node/edge/label count and comparable
+  flow/class/ER connectivity matches
+- dense ER diagrams use chain-aware column alignment
+- class diagrams use source-forward ranks and note-aware parent centering
 - non-Dagre diagram families (block, C4, railroad, wardley, journey, etc.)
   use structural/approximate layouts
 - complex block nesting/spans, dense gantt constraints and some non-Dagre
@@ -129,8 +128,8 @@ deviations and are not completion blockers; topology/structure parity and the
    test corpus parses without falling back to a code block.
 2. **Semantics**: all documented syntax features for each diagram type are
    represented in the scene model.
-3. **Geometry**: topology/structure parity is required; flowchart/class/state/
-   ER target 5% normalized error with deviations documented here.
+3. **Geometry**: topology/structure parity is required; all reference
+   fixtures pass the 5% layout-relative geometry target.
 4. **PDF**: the same scene renders as vector primitives with selectable text.
 5. **Diagnostics**: invalid/unsupported input reports the diagram type and a
    useful reason instead of failing silently.

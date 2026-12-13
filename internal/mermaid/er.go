@@ -22,6 +22,7 @@ func parseER(src string) (*Scene, error) {
 		classDefs:   make(map[string]flowStyle),
 		nodeStyles:  make(map[string]flowStyle),
 		linkStyles:  make(map[int]flowStyle),
+		erColumns:   true,
 	}
 	lines := strings.Split(src, "\n")
 	var stack []*flowCluster

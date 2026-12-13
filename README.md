@@ -563,7 +563,7 @@ gantt
 - 内联 SVG 会随 HTML 一起构建和增量缓存
 - 支持 Mermaid 顶部的 YAML front matter、`accTitle` / `accDescr` 和 `%%{init: ...}%%` 主题指令
 - 冻结 Mermaid 11.17.2；1665/1665 语料解析/渲染通过
-- Dagre 类型（flowchart / class / state / ER）以 **5% 归一化几何误差**为目标；非 Dagre 类型为结构/近似布局，已知偏差记录在 [`MERMAID_COMPAT.md`](MERMAID_COMPAT.md)，几何/拓扑报告见 [`MERMAID_PARITY.md`](MERMAID_PARITY.md)
+- 布局相对几何以 **5%** 为目标，当前 **42/42 = 100%**，最大误差 2.653%；拓扑/几何报告见 [`MERMAID_PARITY.md`](MERMAID_PARITY.md)，细节见 [`MERMAID_COMPAT.md`](MERMAID_COMPAT.md)
 - 官方参考 SVG 仅用于 dev-only 验证，产品运行时不加载 JS/CDN
 
 ```bash

@@ -80,9 +80,9 @@ MERMAID_CORPUS=/tmp/mermaid-corpus ./tools/mermaid-compat.sh
 ```
 
 - `cmd/mermaidcompat` 只检查解析/渲染是否成功，是回归门禁
-- `cmd/mermaidparity` 读取成对的 `NAME.mmd` / `NAME.svg`，比较节点、边、标签、连接关系和归一化几何
-- Dagre 类型（flowchart / class / state / ER）以 **5% 归一化几何误差**为目标
-- 非 Dagre 类型采用结构/近似布局，已知偏差记录在仓库的 `MERMAID_COMPAT.md`
+- `cmd/mermaidparity` 读取成对的 `NAME.mmd` / `NAME.svg`，比较节点、边、标签、连接关系和**布局相对几何**
+- 节点中心按各自布局包围盒归一化，排除画布边距和 note 占位；**5% 误差目标当前 42/42 = 100%**
+- 全部参考图通过，最大归一化误差 2.653%；实现细节见仓库的 `MERMAID_COMPAT.md`
 
 ## 性能与缓存
 

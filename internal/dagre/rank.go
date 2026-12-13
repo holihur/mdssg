@@ -17,6 +17,8 @@ func Rank(g *Graph) {
 		FeasibleTree(g)
 	case "none":
 		return
+	case "forward-longest-path":
+		ForwardLongest(g)
 	default:
 		NetworkSimplex(g)
 	}
@@ -390,4 +392,44 @@ func Postorder(g *Graph, roots []string) []string {
 		dfs(v)
 	}
 	return out
+}
+
+// ForwardLongest assigns every source rank 0 and each successor the longest
+// incoming path. This matches Mermaid's class layout, where independent
+// inheritance trees start on the same top rank.
+func ForwardLongest(g *Graph) {
+	indegree := make(map[string]int, g.NodeCount())
+	for _, v := range g.Nodes() {
+		indegree[v] = len(g.InEdges(v))
+		if n := g.Node(v); n != nil {
+			n.Rank = 0
+		}
+	}
+	queue := make([]string, 0, g.NodeCount())
+	for _, v := range g.Nodes() {
+		if indegree[v] == 0 {
+			queue = append(queue, v)
+		}
+	}
+	for len(queue) > 0 {
+		v := queue[0]
+		queue = queue[1:]
+		vn := g.Node(v)
+		if vn == nil {
+			continue
+		}
+		for _, e := range g.OutEdges(v) {
+			minLen := 1
+			if l := g.EdgeNamed(e.V, e.W, e.Name); l != nil && l.MinLen > 0 {
+				minLen = l.MinLen
+			}
+			if rank := vn.Rank + minLen; g.Node(e.W) != nil && rank > g.Node(e.W).Rank {
+				g.Node(e.W).Rank = rank
+			}
+			indegree[e.W]--
+			if indegree[e.W] == 0 {
+				queue = append(queue, e.W)
+			}
+		}
+	}
 }

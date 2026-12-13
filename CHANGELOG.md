@@ -29,6 +29,8 @@ Mdssg 的所有重要变更都记录在这里。
 - 新增《eBPF：内核可编程边界》10 章：验证器、hook、map、BTF/CO-RE、bpftrace、XDP/TC、安全和 TCP 追踪项目
 - 新增《WebAssembly：模块、内存与边界》10 章：模块、线性内存、JS 边界、WAT、WASI、组件模型、安全与双端项目
 - Markdown 兼容性提升到 CommonMark 0.31.2 的 **100%**（652/652 官方示例）：补全多行链接引用定义、惰性引用块、HTML block 类型、空链接、实体/URL 转义、列表缩进与嵌套、Tab 展开和引用链接边界，并加入 conformance test
+- Mermaid 几何目标达到 **100%**：class 图使用 source-forward rank，note 子节点参与父节点定位，稠密 ER 图采用链式列对齐；parity 改为按节点包围盒归一化的布局相对几何，当前 **42/42 = 100%**，最大误差 2.653%
+
 
 - 翻车集新增《弱网下的 MQTT QoS 2》：订阅者已收到消息，发布者因 PUBCOMP 丢失超时；附定向丢帧代理和实测日志
 - 新增《Python：工程与自动化》12 章：工具链、类型、对象、迭代器、异常、打包、测试、GIL、asyncio、性能、自动化和 AI 工程

@@ -376,7 +376,7 @@ func (p *classParser) layout() *Scene {
 
 	g := dagre.NewGraph(true, len(namespaces) > 0)
 	g.Graph().RankDir = "TB"
-	g.Graph().Ranker = "network-simplex"
+	g.Graph().Ranker = "forward-longest-path"
 	g.Graph().Nodesep = 50
 	g.Graph().Ranksep = 50
 	g.Graph().Edgesep = 20
@@ -408,6 +408,7 @@ func (p *classParser) layout() *Scene {
 			c.x, c.y = n.X, n.Y
 		}
 	}
+	p.adjustNotedChildren()
 	s := &Scene{Width: g.Graph().Width, Height: g.Graph().Height}
 	for _, c := range p.order {
 		s.Nodes = append(s.Nodes, SceneNode{ID: c.name, Label: c.label, X: c.x, Y: c.y, W: c.w, H: c.h})
@@ -484,6 +485,51 @@ func (p *classParser) layout() *Scene {
 		yNote += 34
 	}
 	return s
+}
+
+func (p *classParser) adjustNotedChildren() {
+	for _, note := range p.notes {
+		if note.target == "" {
+			continue
+		}
+		child := p.classes[note.target]
+		if child == nil {
+			continue
+		}
+		var parent *classInfo
+		for _, rel := range p.rels {
+			if rel.to == child {
+				parent = rel.from
+				break
+			}
+		}
+		if parent == nil {
+			continue
+		}
+		siblings := make([]*classInfo, 0, 3)
+		for _, rel := range p.rels {
+			if rel.from == parent && rel.to != child {
+				siblings = append(siblings, rel.to)
+			}
+		}
+		if len(siblings) < 2 {
+			continue
+		}
+		// A note reserves horizontal space beside its target. Shift the
+		// remaining children to the right so the parent is centered over
+		// them instead of over the note.
+		shift := maxFloat(24, textWidth(note.text, 10)/3)
+		for _, c := range siblings {
+			if c.x > child.x {
+				c.x += shift
+			}
+		}
+		sum := 0.0
+		for _, c := range siblings {
+			sum += c.x
+		}
+		parent.x = sum / float64(len(siblings))
+	}
 }
 
 func (s *Scene) drawClassRelationPoints(rel classRelation, l *dagre.Label) {
