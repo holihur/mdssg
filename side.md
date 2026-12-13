@@ -13,6 +13,7 @@
   - 输出
     - [导出 PDF 与 Markdown](/posts/docs/export/)
     - [Mermaid 图表](/posts/docs/mermaid/)
+    - [Mermaid 图鉴](/posts/docs/mermaid-gallery/)
     - [插件：构建时调用外部程序](/posts/docs/plugins/)
     - [构建钩子](/posts/docs/hooks/)
     - [部署](/posts/docs/deployment/)

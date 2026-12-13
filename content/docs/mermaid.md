@@ -7,6 +7,8 @@ description: 用 mermaid 代码块绘制图表，构建期渲染为内联 SVG �
 
 在 Markdown 中使用 `mermaid` 围栏代码块，构建时会由 Go 渲染成**内联 SVG**（网页）和**矢量图形**（PDF）。运行时不加载任何 Mermaid JavaScript，也不依赖 CDN。
 
+想一次看全所有图表类型，请打开 [Mermaid 图鉴](/posts/docs/mermaid-gallery/)。
+
 ## 基本用法
 
 ````markdown

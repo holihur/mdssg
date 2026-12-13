@@ -483,7 +483,7 @@ graph TD
 ```
 ````
 
-更多类型示例：
+更多类型示例，以及所有图表类型的总览图鉴：[`content/docs/mermaid-gallery.md`](content/docs/mermaid-gallery.md)。
 
 ```mermaid
 sequenceDiagram
