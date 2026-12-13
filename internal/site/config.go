@@ -13,26 +13,30 @@ import (
 // Config describes a site. Relative paths are resolved against the directory
 // that contains the configuration file.
 type Config struct {
-	Title         string         `json:"title"`
-	Description   string         `json:"description"`
-	BaseURL       string         `json:"baseURL"`
-	Author        string         `json:"author"`
-	Language      string         `json:"language"`
-	ContentDir    string         `json:"contentDir"`
-	OutputDir     string         `json:"outputDir"`
-	StaticDir     string         `json:"staticDir"`
-	ThemeDir      string         `json:"themeDir"`
-	PerPage       int            `json:"perPage"`
-	TimeZone      string         `json:"timezone"`
-	Mermaid       *bool          `json:"mermaid"`
-	ChangelogFile string         `json:"changelogFile"`
-	HeaderFile    string         `json:"headerFile"`
-	FooterFile    string         `json:"footerFile"`
-	SideFile      string         `json:"sideFile"`
-	PDF           *bool          `json:"pdf"`
-	PDFFont       string         `json:"pdfFont"`
-	Markdown      *bool          `json:"markdown"`
-	Extra         map[string]any `json:"extra"`
+	Title         string                  `json:"title"`
+	Description   string                  `json:"description"`
+	BaseURL       string                  `json:"baseURL"`
+	Author        string                  `json:"author"`
+	Language      string                  `json:"language"`
+	ContentDir    string                  `json:"contentDir"`
+	OutputDir     string                  `json:"outputDir"`
+	StaticDir     string                  `json:"staticDir"`
+	Theme         string                  `json:"theme"`
+	ThemesDir     string                  `json:"themesDir"`
+	ThemeDir      string                  `json:"themeDir"`
+	PerPage       int                     `json:"perPage"`
+	TimeZone      string                  `json:"timezone"`
+	Mermaid       *bool                   `json:"mermaid"`
+	ChangelogFile string                  `json:"changelogFile"`
+	HeaderFile    string                  `json:"headerFile"`
+	FooterFile    string                  `json:"footerFile"`
+	SideFile      string                  `json:"sideFile"`
+	PDF           *bool                   `json:"pdf"`
+	PDFFont       string                  `json:"pdfFont"`
+	Markdown      *bool                   `json:"markdown"`
+	Plugins       map[string]PluginConfig `json:"plugins"`
+	Hooks         HooksConfig             `json:"hooks"`
+	Extra         map[string]any          `json:"extra"`
 
 	path    string
 	rootDir string
@@ -71,6 +75,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.StaticDir == "" {
 		c.StaticDir = "static"
+	}
+	if c.ThemesDir == "" {
+		c.ThemesDir = "themes"
 	}
 	if c.Language == "" {
 		c.Language = "en"
@@ -113,6 +120,23 @@ func (c *Config) applyDefaults() {
 }
 
 func (c *Config) validate() error {
+	name := strings.TrimSpace(c.Theme)
+	if name != "" && !isEmbeddedTheme(name) {
+		if name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+			return fmt.Errorf("theme must be a directory name, got %q", c.Theme)
+		}
+	}
+	if name != "" && !isEmbeddedTheme(name) && c.ThemeDir != "" {
+		return errors.New("use either theme or themeDir, not both")
+	}
+	for name, plugin := range c.Plugins {
+		if err := plugin.validate(name); err != nil {
+			return err
+		}
+	}
+	if err := c.validateHooks(); err != nil {
+		return err
+	}
 	out := filepath.Clean(c.OutputPath())
 	root := filepath.Clean(c.rootDir)
 	switch {
@@ -151,13 +175,26 @@ func (c *Config) OutputPath() string { return c.resolve(c.OutputDir) }
 // StaticPath returns the absolute static assets directory.
 func (c *Config) StaticPath() string { return c.resolve(c.StaticDir) }
 
+// ThemesPath returns the absolute directory containing named themes.
+func (c *Config) ThemesPath() string { return c.resolve(c.ThemesDir) }
+
 // ThemePath returns the absolute theme directory, or "" when the embedded
-// theme is used.
+// theme is used. themeDir is the explicit legacy override; theme selects a
+// directory under themesDir.
 func (c *Config) ThemePath() string {
-	if c.ThemeDir == "" {
+	if c.ThemeDir != "" {
+		return c.resolve(c.ThemeDir)
+	}
+	name := strings.TrimSpace(c.Theme)
+	if name == "" || isEmbeddedTheme(name) {
 		return ""
 	}
-	return c.resolve(c.ThemeDir)
+	return filepath.Join(c.ThemesPath(), name)
+}
+
+func isEmbeddedTheme(name string) bool {
+	return strings.EqualFold(strings.TrimSpace(name), "default") ||
+		strings.EqualFold(strings.TrimSpace(name), "embedded")
 }
 
 // PDFEnabled reports whether PDF export is enabled.

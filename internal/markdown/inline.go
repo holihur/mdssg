@@ -74,7 +74,7 @@ func (l *inlineList) nodes() []*Node {
 
 // --- inline parser --------------------------------------------------------
 
-func parseInline(s string) []*Node {
+func parseInline(s string, refs map[string]linkRef) []*Node {
 	l := &inlineList{}
 	i := 0
 	for i < len(s) {
@@ -121,7 +121,7 @@ func parseInline(s string) []*Node {
 
 		case '!':
 			if i+1 < len(s) && s[i+1] == '[' {
-				if n, next, ok := parseLinkOrImage(s, i+1, true); ok {
+				if n, next, ok := parseLinkOrImage(s, i+1, true, refs); ok {
 					l.appendNode(n)
 					i = next
 					continue
@@ -131,7 +131,7 @@ func parseInline(s string) []*Node {
 			i++
 
 		case '[':
-			if n, next, ok := parseLinkOrImage(s, i, false); ok {
+			if n, next, ok := parseLinkOrImage(s, i, false, refs); ok {
 				l.appendNode(n)
 				i = next
 				continue
@@ -161,7 +161,7 @@ func parseInline(s string) []*Node {
 			for j < len(s) && !isInlineSpecial(s[j]) {
 				j++
 			}
-			l.appendNode(&Node{Kind: Text, Literal: s[i:j]})
+			l.appendNode(&Node{Kind: Text, Literal: decodeEntities(s[i:j])})
 			i = j
 		}
 	}
@@ -325,7 +325,7 @@ func mergeText(nodes []*Node) []*Node {
 
 // --- links, images, autolinks --------------------------------------------
 
-func parseLinkOrImage(s string, start int, image bool) (*Node, int, bool) {
+func parseLinkOrImage(s string, start int, image bool, refs map[string]linkRef) (*Node, int, bool) {
 	closeIdx := findClosingBracket(s, start)
 	if closeIdx < 0 {
 		return nil, 0, false
@@ -335,11 +335,15 @@ func parseLinkOrImage(s string, start int, image bool) (*Node, int, bool) {
 
 	if pos < len(s) && s[pos] == '(' {
 		if dest, title, next, ok := scanInlineDest(s, pos); ok {
+			children := parseInline(label, refs)
+			if !image && containsLink(children) {
+				return nil, 0, false
+			}
 			kind := Link
 			if image {
 				kind = Image
 			}
-			return &Node{Kind: kind, Dest: dest, Title: title, Children: parseInline(label)}, next, true
+			return &Node{Kind: kind, Dest: decodeEntities(dest), Title: decodeEntities(title), Children: children}, next, true
 		}
 	}
 
@@ -355,23 +359,41 @@ func parseLinkOrImage(s string, start int, image bool) (*Node, int, bool) {
 			if refLabel == "" {
 				refLabel = label
 			}
-			next := pos + 2 + end
-			return &Node{
-				Kind:     refLink,
-				refLabel: normalizeRefLabel(refLabel),
-				refRaw:   s[rawStart:next],
-				refImage: image,
-				Children: parseInline(label),
-			}, next, true
+			norm := normalizeRefLabel(refLabel)
+			if _, ok := refs[norm]; ok {
+				children := parseInline(label, refs)
+				if !image && containsLink(children) {
+					return nil, 0, false
+				}
+				next := pos + 2 + end
+				return &Node{
+					Kind:     refLink,
+					refLabel: norm,
+					refRaw:   s[rawStart:next],
+					refImage: image,
+					Children: children,
+				}, next, true
+			}
+			// A full reference whose label is unknown is not a link. Leave it
+			// for the bracket scanner so a following reference can still form.
+			return nil, 0, false
 		}
 	}
 
+	norm := normalizeRefLabel(label)
+	if _, ok := refs[norm]; !ok {
+		return nil, 0, false
+	}
+	children := parseInline(label, refs)
+	if !image && containsLink(children) {
+		return nil, 0, false
+	}
 	return &Node{
 		Kind:     refLink,
-		refLabel: normalizeRefLabel(label),
+		refLabel: norm,
 		refRaw:   s[rawStart:pos],
 		refImage: image,
-		Children: parseInline(label),
+		Children: children,
 	}, pos, true
 }
 
@@ -402,6 +424,18 @@ func findClosingBracket(s string, start int) int {
 			} else {
 				i += n - 1
 			}
+		case '<':
+			if end, ok := isInlineHTML(s, i); ok {
+				i = end - 1
+				continue
+			}
+			if end := strings.IndexByte(s[i+1:], '>'); end >= 0 {
+				inner := s[i+1 : i+1+end]
+				if isAutolinkURL(inner) || isEmailAutolink(inner) {
+					i = i + end
+					continue
+				}
+			}
 		case '[':
 			depth++
 		case ']':
@@ -418,12 +452,25 @@ func scanInlineDest(s string, pos int) (dest, title string, next int, ok bool) {
 	i := pos + 1
 	i = skipInlineSpace(s, i)
 	if i < len(s) && s[i] == '<' {
-		closing := strings.IndexByte(s[i+1:], '>')
-		if closing < 0 {
+		j := i + 1
+		for j < len(s) {
+			if s[j] == '\\' && j+1 < len(s) {
+				j += 2
+				continue
+			}
+			if s[j] == '\n' {
+				return "", "", 0, false
+			}
+			if s[j] == '>' {
+				break
+			}
+			j++
+		}
+		if j >= len(s) || s[j] != '>' {
 			return "", "", 0, false
 		}
-		dest = s[i+1 : i+1+closing]
-		i = i + 2 + closing
+		dest = s[i+1 : j]
+		i = j + 1
 	} else {
 		start := i
 		depth := 0
@@ -490,9 +537,6 @@ func scanInlineDest(s string, pos int) (dest, title string, next int, ok bool) {
 	if i >= len(s) || s[i] != ')' {
 		return "", "", 0, false
 	}
-	if dest == "" {
-		return "", "", 0, false
-	}
 	return unescapeMarkdown(dest), unescapeMarkdown(title), i + 1, true
 }
 
@@ -528,8 +572,8 @@ func parseAngle(s string, start int) (*Node, int, bool) {
 			Children: []*Node{{Kind: Text, Literal: inner}},
 		}, end + 1, true
 	}
-	if isInlineHTMLTag(inner) {
-		return &Node{Kind: RawHTML, Literal: s[start : end+1]}, end + 1, true
+	if n, ok := isInlineHTML(s, start); ok {
+		return &Node{Kind: RawHTML, Literal: s[start:n]}, n, true
 	}
 	return nil, 0, false
 }
@@ -561,33 +605,50 @@ func isEmailAutolink(s string) bool {
 	if at <= 0 || at == len(s)-1 {
 		return false
 	}
-	dot := strings.IndexByte(s[at+1:], '.')
-	if dot <= 0 {
+	local := s[:at]
+	for i := 0; i < len(local); i++ {
+		c := local[i]
+		if isAlpha(c) || isDigit(c) || strings.IndexByte(".!#$%&'*+/=?^_`{|}~-", c) >= 0 {
+			continue
+		}
 		return false
 	}
-	for i := 0; i < len(s); i++ {
-		if isSpaceByte(s[i]) || s[i] == '<' || s[i] == '>' {
+	domain := s[at+1:]
+	if !strings.Contains(domain, ".") {
+		return false
+	}
+	for _, label := range strings.Split(domain, ".") {
+		if label == "" || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !isAlpha(c) && !isDigit(c) && c != '-' {
+				return false
+			}
 		}
 	}
 	return true
 }
 
-func isInlineHTMLTag(s string) bool {
-	if s == "" {
-		return false
-	}
-	c := s[0]
-	if !isAlpha(c) && c != '/' && c != '!' && c != '?' {
-		return false
-	}
-	return !strings.ContainsAny(s, "<>")
-}
-
 // --- helpers --------------------------------------------------------------
 
+func containsLink(nodes []*Node) bool {
+	for _, n := range nodes {
+		if n.Kind == Link || n.Kind == refLink {
+			return true
+		}
+		if containsLink(n.Children) {
+			return true
+		}
+	}
+	return false
+}
+
 func normalizeRefLabel(s string) string {
-	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
+	s = strings.ToLower(s)
+	s = strings.ReplaceAll(s, "ß", "ss")
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func isASCIIPunct(c byte) bool {

@@ -15,6 +15,7 @@ type FrontMatter struct {
 	Author      string
 	Template    string
 	Date        time.Time
+	Updated     time.Time
 	Tags        []string
 	Draft       bool
 	TOC         *bool
@@ -112,6 +113,12 @@ func parseMeta(meta string, fm *FrontMatter, loc *time.Location) error {
 				return fmt.Errorf("invalid date %q: %w", val, err)
 			}
 			fm.Date = t
+		case "updated", "modified":
+			t, err := parseDate(unquote(val), loc)
+			if err != nil {
+				return fmt.Errorf("invalid updated date %q: %w", val, err)
+			}
+			fm.Updated = t
 		case "tags", "tag", "categories":
 			fm.Tags = append(fm.Tags, parseList(val)...)
 		case "draft":

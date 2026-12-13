@@ -57,16 +57,71 @@ func Serve(configPath string, opts ServeOptions) error {
 	}
 	log.Printf("serving http://%s (watch mode, Ctrl+C to stop)", display)
 
-	go watch(configPath, opts.Drafts, &version, siteSignature(cfg), parseCache)
+	go watch(configPath, watchOptions{
+		drafts: opts.Drafts,
+		onChange: func(res *Result) {
+			if res.Written > 0 || res.Removed > 0 {
+				version.Add(1)
+			}
+		},
+	}, siteSignature(cfg), parseCache)
 	return srv.Serve(ln)
 }
 
-func watch(configPath string, drafts bool, version *atomic.Int64, last string, parseCache map[string]*Post) {
+// WatchOptions controls a rebuild-only watcher.
+type WatchOptions struct {
+	Drafts    bool
+	Jobs      int
+	OutputDir string
+}
+
+// Watch builds the site and then rebuilds it whenever source files change. It
+// does not start an HTTP server; stop it with Ctrl+C.
+func Watch(configPath string, opts WatchOptions) error {
+	cfg, err := LoadConfig(configPath)
+	if err != nil {
+		return err
+	}
+	if opts.OutputDir != "" {
+		cfg.OutputDir = opts.OutputDir
+	}
+	parseCache := make(map[string]*Post)
+	res, err := BuildSite(cfg, BuildOptions{
+		Drafts:      opts.Drafts,
+		Incremental: true,
+		Jobs:        opts.Jobs,
+		parseCache:  parseCache,
+	})
+	if err != nil {
+		return err
+	}
+	log.Printf("built %d post(s), %d page(s) -> %s", res.Posts, res.Pages, res.OutputDir)
+	log.Printf("watching %s (Ctrl+C to stop)", cfg.ContentPath())
+
+	watch(configPath, watchOptions{
+		drafts:    opts.Drafts,
+		jobs:      opts.Jobs,
+		outputDir: opts.OutputDir,
+	}, siteSignature(cfg), parseCache)
+	return nil
+}
+
+type watchOptions struct {
+	drafts    bool
+	jobs      int
+	outputDir string
+	onChange  func(*Result)
+}
+
+func watch(configPath string, opts watchOptions, last string, parseCache map[string]*Post) {
 	for {
 		time.Sleep(600 * time.Millisecond)
 		cfg, err := LoadConfig(configPath)
 		if err != nil {
 			continue
+		}
+		if opts.outputDir != "" {
+			cfg.OutputDir = opts.outputDir
 		}
 		sig := siteSignature(cfg)
 		if sig == last {
@@ -74,13 +129,18 @@ func watch(configPath string, drafts bool, version *atomic.Int64, last string, p
 		}
 		last = sig
 		start := time.Now()
-		res, err := BuildSite(cfg, BuildOptions{Drafts: drafts, Incremental: true, parseCache: parseCache})
+		res, err := BuildSite(cfg, BuildOptions{
+			Drafts:      opts.drafts,
+			Incremental: true,
+			Jobs:        opts.jobs,
+			parseCache:  parseCache,
+		})
 		if err != nil {
 			log.Printf("build failed: %v", err)
 			continue
 		}
-		if res.Written > 0 || res.Removed > 0 {
-			version.Add(1)
+		if opts.onChange != nil {
+			opts.onChange(res)
 		}
 		log.Printf("rebuilt %d post(s), %d page(s), %d written in %s", res.Posts, res.Pages, res.Written, time.Since(start).Round(time.Millisecond))
 	}
@@ -124,6 +184,7 @@ func siteSignature(cfg *Config) string {
 	if info, err := os.Stat(cfg.Path()); err == nil {
 		entries = append(entries, fmt.Sprintf("%s|%d|%d", cfg.Path(), info.ModTime().UnixNano(), info.Size()))
 	}
+	entries = append(entries, pluginFingerprint(cfg))
 	sort.Strings(entries)
 	h := fnv.New64a()
 	for _, e := range entries {

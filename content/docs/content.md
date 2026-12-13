@@ -51,6 +51,7 @@ template: post.html
 | --- | --- | --- |
 | `title` | 字符串 | 文章标题；为空时用正文第一个标题，再退回文件名 |
 | `date` | `published`、`pubdate` | 发布日期；支持 `2026-12-09`、`2026-12-09 15:04`、RFC3339 等 |
+| `updated` | `modified` | 可选更新时间，显示为「更新于」 |
 | `tags` | `tag`、`categories` | 行内列表 `[go, web]` 或块列表 |
 | `draft` | 布尔 | `true` / `yes` / `on` / `1` 视为草稿 |
 | `description` | `summary`、`excerpt` | 列表摘要与 meta description；为空时截取正文 |

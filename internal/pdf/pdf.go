@@ -3,7 +3,14 @@ package pdf
 import (
 	"bytes"
 	"compress/zlib"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
 	"math"
 	"sort"
 	"strconv"
@@ -74,9 +81,10 @@ func (e *Exporter) Render(doc *markdown.Node, title, subtitle string) ([]byte, e
 		title = "Document"
 	}
 	l := &layout{
-		fonts: e.fonts,
-		opts:  e.opts,
-		used:  make(map[*Font]map[uint16]rune),
+		fonts:  e.fonts,
+		opts:   e.opts,
+		used:   make(map[*Font]map[uint16]rune),
+		images: make(map[string]*pdfImage),
 	}
 	l.newPage()
 	l.renderTitle(title, subtitle)
@@ -89,6 +97,9 @@ func (e *Exporter) Render(doc *markdown.Node, title, subtitle string) ([]byte, e
 	}
 	l.renderBlocks(children, marginX, pageWidth-2*marginX)
 	l.addFooters()
+	if l.err != nil {
+		return nil, l.err
+	}
 	return l.build(title, subtitle)
 }
 
@@ -187,10 +198,19 @@ type outlineEntry struct {
 	kids  []*outlineEntry
 }
 
+type pdfImage struct {
+	name          string
+	width, height int
+	data          []byte // zlib-compressed DeviceRGB pixels
+}
+
 type layout struct {
-	fonts *fontSet
-	opts  Options
-	used  map[*Font]map[uint16]rune
+	fonts  *fontSet
+	opts   Options
+	used   map[*Font]map[uint16]rune
+	images map[string]*pdfImage
+	order  []*pdfImage
+	err    error
 
 	pages   []*page
 	top     float64
@@ -446,6 +466,8 @@ func (l *layout) renderBlocks(nodes []*markdown.Node, x, width float64) {
 			l.heading(n, x, width)
 		case markdown.CodeBlock:
 			l.codeBlockNode(n, x, width)
+		case markdown.Media:
+			l.media(n, x, width)
 		case markdown.BlockQuote:
 			l.blockQuote(n, x, width)
 		case markdown.List:
@@ -658,6 +680,113 @@ func (l *layout) addFooters() {
 	}
 }
 
+func (l *layout) media(n *markdown.Node, x, width float64) {
+	if l.err != nil {
+		return
+	}
+	switch n.Format {
+	case "text":
+		l.codeBlock(n.Literal, "", x, width)
+	case "png", "jpeg":
+		img, err := l.addImage(n.Data, n.Format)
+		if err != nil {
+			l.err = err
+			return
+		}
+		l.placeImage(img, n.Width, x, width)
+	default:
+		l.err = fmt.Errorf("plugin output format %q cannot be embedded in PDF; configure png or jpeg, or disable pdf", n.Format)
+	}
+}
+
+func (l *layout) addImage(data []byte, format string) (*pdfImage, error) {
+	sum := sha256.Sum256(data)
+	key := hex.EncodeToString(sum[:])
+	if img, ok := l.images[key]; ok {
+		return img, nil
+	}
+
+	var config image.Config
+	var err error
+	switch format {
+	case "png":
+		config, err = png.DecodeConfig(bytes.NewReader(data))
+	case "jpeg":
+		config, err = jpeg.DecodeConfig(bytes.NewReader(data))
+	default:
+		return nil, fmt.Errorf("unsupported image format %q", format)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("decode %s image: %w", format, err)
+	}
+	if config.Width <= 0 || config.Height <= 0 {
+		return nil, fmt.Errorf("image has invalid dimensions %dx%d", config.Width, config.Height)
+	}
+	if int64(config.Width)*int64(config.Height) > 25_000_000 {
+		return nil, fmt.Errorf("image is too large: %dx%d", config.Width, config.Height)
+	}
+
+	var src image.Image
+	switch format {
+	case "png":
+		src, err = png.Decode(bytes.NewReader(data))
+	case "jpeg":
+		src, err = jpeg.Decode(bytes.NewReader(data))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("decode %s image: %w", format, err)
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return nil, fmt.Errorf("image has invalid dimensions %dx%d", w, h)
+	}
+
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Over)
+	raw := make([]byte, 0, w*h*3)
+	for i := 0; i < len(dst.Pix); i += 4 {
+		raw = append(raw, dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2])
+	}
+
+	img := &pdfImage{
+		name:   fmt.Sprintf("Im%d", len(l.order)+1),
+		width:  w,
+		height: h,
+		data:   deflate(raw),
+	}
+	l.images[key] = img
+	l.order = append(l.order, img)
+	return img, nil
+}
+
+func (l *layout) placeImage(img *pdfImage, hint int, x, width float64) {
+	displayW := width
+	if hint > 0 {
+		displayW = float64(hint)
+	} else {
+		displayW = 180
+	}
+	if displayW > width {
+		displayW = width
+	}
+	displayH := displayW * float64(img.height) / float64(img.width)
+	maxH := pageHeight - marginTop - marginBot - 16
+	if displayH > maxH {
+		scale := maxH / displayH
+		displayW *= scale
+		displayH = maxH
+	}
+	if l.top-displayH < marginBot+8 {
+		l.newPage()
+	}
+	y := l.top - displayH
+	fmt.Fprintf(l.ops(), "q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n",
+		displayW, displayH, x+(width-displayW)/2, y, img.name)
+	l.top = y - 10
+}
+
 func inlineText(nodes []*markdown.Node) string {
 	var b strings.Builder
 	var walk func(*markdown.Node)
@@ -684,6 +813,9 @@ func inlineText(nodes []*markdown.Node) string {
 		case markdown.CodeBlock:
 			b.WriteString(n.Literal)
 			b.WriteByte(' ')
+		case markdown.Media:
+			b.WriteString(n.Alt)
+			b.WriteByte(' ')
 		default:
 			for _, c := range n.Children {
 				walk(c)
@@ -704,12 +836,27 @@ func (l *layout) build(title, subtitle string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var fontResources strings.Builder
-	fontResources.WriteString("<< /Font << ")
-	for i, ref := range fontRefs {
-		fmt.Fprintf(&fontResources, "/F%d %d 0 R ", i+1, ref)
+	imageRefs := make(map[string]int, len(l.order))
+	for _, img := range l.order {
+		imageRefs[img.name] = w.addStream(fmt.Sprintf(
+			"/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
+			img.width, img.height), img.data, false)
 	}
-	fontResources.WriteString(">> >>")
+
+	var resources strings.Builder
+	resources.WriteString("<< /Font << ")
+	for i, ref := range fontRefs {
+		fmt.Fprintf(&resources, "/F%d %d 0 R ", i+1, ref)
+	}
+	resources.WriteString(">>")
+	if len(l.order) > 0 {
+		resources.WriteString(" /XObject << ")
+		for _, img := range l.order {
+			fmt.Fprintf(&resources, "/%s %d 0 R ", img.name, imageRefs[img.name])
+		}
+		resources.WriteString(">>")
+	}
+	resources.WriteString(" >>")
 
 	pagesRef := w.reserve()
 	pageRefs := make([]int, 0, len(l.pages))
@@ -717,7 +864,7 @@ func (l *layout) build(title, subtitle string) ([]byte, error) {
 		content := w.addStream("", []byte(p.ops.String()), true)
 		pageRef := w.addObject(fmt.Sprintf(
 			"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Resources %s /Contents %d 0 R >>",
-			pagesRef, pageWidth, pageHeight, fontResources.String(), content))
+			pagesRef, pageWidth, pageHeight, resources.String(), content))
 		pageRefs = append(pageRefs, pageRef)
 	}
 	kids := make([]string, len(pageRefs))

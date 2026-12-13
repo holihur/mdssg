@@ -12,16 +12,43 @@ type parser struct {
 	refs  map[string]linkRef
 }
 
+func expandLeadingTabs(src string) string {
+	lines := strings.Split(src, "\n")
+	for i, line := range lines {
+		var b strings.Builder
+		col := 0
+		j := 0
+		for j < len(line) && (line[j] == ' ' || line[j] == '\t') {
+			if line[j] == '\t' {
+				n := 4 - col%4
+				b.WriteString(strings.Repeat(" ", n))
+				col += n
+			} else {
+				b.WriteByte(' ')
+				col++
+			}
+			j++
+		}
+		if j > 0 {
+			b.WriteString(line[j:])
+			lines[i] = b.String()
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // Parse parses Markdown source into an AST.
 func Parse(src string) *Node {
 	src = strings.TrimPrefix(src, "\ufeff")
 	src = strings.ReplaceAll(src, "\r\n", "\n")
 	src = strings.ReplaceAll(src, "\r", "\n")
+	src = expandLeadingTabs(src)
 
 	p := &parser{
 		lines: strings.Split(src, "\n"),
 		refs:  make(map[string]linkRef),
 	}
+	p.preScanRefs()
 	doc := &Node{Kind: Document}
 	doc.Children = p.parseBlocks(p.lines)
 	resolveRefs(doc, p.refs)
@@ -55,6 +82,76 @@ func resolveRefs(n *Node, refs map[string]linkRef) {
 	}
 }
 
+func (p *parser) preScanRefs() {
+	inFence := false
+	var fenceCh byte
+	var fenceN int
+	prevParagraph := false
+	for i := 0; i < len(p.lines); {
+		line := p.lines[i]
+		if inFence {
+			if isClosingFence(line, fenceCh, fenceN) {
+				inFence = false
+			}
+			i++
+			continue
+		}
+		if _, ch, n, _, ok := scanFence(line); ok {
+			inFence, fenceCh, fenceN = true, ch, n
+			prevParagraph = false
+			i++
+			continue
+		}
+		if indentColumns(line) >= 4 {
+			i++
+			continue
+		}
+		if label, ref, next, ok := p.parseRefDef(p.lines, i); ok {
+			if prevParagraph {
+				i++
+				continue
+			}
+			if _, exists := p.refs[label]; !exists {
+				p.refs[label] = ref
+			}
+			i = next
+			prevParagraph = false
+			continue
+		}
+		if content, ok := scanQuotePrefix(line); ok {
+			if label, ref, _, ok := p.parseRefDef([]string{content}, 0); ok {
+				if _, exists := p.refs[label]; !exists {
+					p.refs[label] = ref
+				}
+			}
+		}
+		prevParagraph = startsParagraph(line)
+		i++
+	}
+}
+
+func startsParagraph(line string) bool {
+	if isBlank(line) || indentColumns(line) >= 4 {
+		return false
+	}
+	if _, ok := scanATX(line, nil); ok {
+		return false
+	}
+	if _, _, _, _, ok := scanFence(line); ok {
+		return false
+	}
+	if isThematicBreak(line) || scanListMarker(line) != nil {
+		return false
+	}
+	if _, ok := scanQuotePrefix(line); ok {
+		return false
+	}
+	if isHTMLBlockStart(line) {
+		return false
+	}
+	return true
+}
+
 func (p *parser) parseBlocks(lines []string) []*Node {
 	var nodes []*Node
 	i := 0
@@ -65,11 +162,11 @@ func (p *parser) parseBlocks(lines []string) []*Node {
 			continue
 		}
 
-		if label, ref, ok := scanRefDef(line); ok {
+		if label, ref, next, ok := p.parseRefDef(lines, i); ok {
 			if _, exists := p.refs[label]; !exists {
 				p.refs[label] = ref
 			}
-			i++
+			i = next
 			continue
 		}
 		if n, next, ok := p.parseFence(lines, i); ok {
@@ -77,7 +174,7 @@ func (p *parser) parseBlocks(lines []string) []*Node {
 			i = next
 			continue
 		}
-		if n, ok := scanATX(line); ok {
+		if n, ok := scanATX(line, p.refs); ok {
 			nodes = append(nodes, n)
 			i++
 			continue
@@ -134,17 +231,63 @@ func (p *parser) parseParagraph(lines []string, start int) (*Node, int) {
 		}
 		if i > start {
 			if level, ok := setextLevel(line); ok && len(parts) > 0 {
-				text := strings.Join(parts, "\n")
-				return &Node{Kind: Heading, Level: level, Children: parseInline(text)}, i + 1
+				text := strings.Join(normalizeParagraphLines(parts, true), "\n")
+				return &Node{Kind: Heading, Level: level, Children: parseInline(text, p.refs)}, i + 1
 			}
-			if blockStart(lines, i) {
+			if blockStartParagraph(lines, i) {
 				break
 			}
 		}
 		parts = append(parts, line)
 		i++
 	}
-	return &Node{Kind: Paragraph, Children: parseInline(strings.Join(parts, "\n"))}, i
+	return &Node{Kind: Paragraph, Children: parseInline(strings.Join(normalizeParagraphLines(parts, false), "\n"), p.refs)}, i
+}
+
+func normalizeParagraphLines(lines []string, trimAllTrailing bool) []string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		line = strings.TrimLeft(line, " \t")
+		if trimAllTrailing || i == len(lines)-1 {
+			line = strings.TrimRight(line, " \t")
+		}
+		out[i] = line
+	}
+	return out
+}
+
+// blockStartParagraph reports whether a line can interrupt an open paragraph.
+// Ordered lists only interrupt when they start at 1; type-7 HTML blocks never
+// interrupt a paragraph.
+func blockStartParagraph(lines []string, i int) bool {
+	line := lines[i]
+	if isBlank(line) {
+		return true
+	}
+	if _, ok := scanATX(line, nil); ok {
+		return true
+	}
+	if _, _, _, _, ok := scanFence(line); ok {
+		return true
+	}
+	if isThematicBreak(line) {
+		return true
+	}
+	if _, ok := scanQuotePrefix(line); ok {
+		return true
+	}
+	if m := scanListMarker(line); m != nil && m.rest != "" {
+		if !m.ordered || m.start == 1 {
+			return true
+		}
+	}
+	if k := htmlBlockKind(line); k > 0 && k != 7 {
+		return true
+	}
+	if i+1 < len(lines) && isTableStart(lines, i) {
+		return true
+	}
+	return false
 }
 
 func (p *parser) parseFence(lines []string, start int) (*Node, int, bool) {
@@ -154,19 +297,43 @@ func (p *parser) parseFence(lines []string, start int) (*Node, int, bool) {
 	}
 	i := start + 1
 	var code []string
+	closed := false
 	for i < len(lines) {
 		if isClosingFence(lines[i], ch, n) {
+			closed = true
+			i++
+			break
+		}
+		// Split leaves a virtual empty line after a trailing newline. It is
+		// not code content unless another line follows.
+		if i == len(lines)-1 && lines[i] == "" {
 			i++
 			break
 		}
 		code = append(code, stripIndent(lines[i], indent))
 		i++
 	}
-	return &Node{Kind: CodeBlock, Literal: strings.Join(code, "\n"), Info: info}, i, true
+	literal := ""
+	if len(code) > 0 {
+		literal = strings.Join(code, "\n") + "\n"
+	}
+	_ = closed
+	return &Node{Kind: CodeBlock, Literal: literal, Info: info}, i, true
+}
+
+func canLazyContinue(last string) bool {
+	if isBlank(last) || indentColumns(last) >= 4 {
+		return false
+	}
+	if _, _, _, _, ok := scanFence(last); ok {
+		return false
+	}
+	return true
 }
 
 func (p *parser) parseBlockQuote(lines []string, start int) (*Node, int) {
 	var inner []string
+	lazySetext := ""
 	i := start
 	for i < len(lines) {
 		if content, ok := scanQuotePrefix(lines[i]); ok {
@@ -175,22 +342,31 @@ func (p *parser) parseBlockQuote(lines []string, start int) (*Node, int) {
 			continue
 		}
 		if isBlank(lines[i]) {
-			k := i
-			for k < len(lines) && isBlank(lines[k]) {
-				k++
+			break
+		}
+		// Lazy continuation: a paragraph inside a block quote may continue
+		// without a repeated '>' marker, provided the line does not start a
+		// new block.
+		if len(inner) > 0 && canLazyContinue(inner[len(inner)-1]) && !blockStartParagraph(lines, i) {
+			if _, ok := setextLevel(lines[i]); ok {
+				lazySetext = strings.TrimSpace(lines[i])
 			}
-			if k < len(lines) {
-				if _, ok := scanQuotePrefix(lines[k]); ok {
-					for ; i < k; i++ {
-						inner = append(inner, "")
-					}
-					continue
-				}
-			}
+			inner = append(inner, lines[i])
+			i++
+			continue
 		}
 		break
 	}
-	return &Node{Kind: BlockQuote, Children: p.parseBlocks(inner)}, i
+	children := p.parseBlocks(inner)
+	if lazySetext != "" && len(children) > 0 {
+		if h := children[len(children)-1]; h.Kind == Heading {
+			h.Kind = Paragraph
+			h.Level = 0
+			h.ID = ""
+			h.Children = append(h.Children, &Node{Kind: SoftBreak}, &Node{Kind: Text, Literal: lazySetext})
+		}
+	}
+	return &Node{Kind: BlockQuote, Children: children}, i
 }
 
 func (p *parser) parseList(lines []string, start int) (*Node, int) {
@@ -200,8 +376,11 @@ func (p *parser) parseList(lines []string, start int) (*Node, int) {
 	i := start
 
 	for i < len(lines) {
+		if i > start && isThematicBreak(lines[i]) {
+			break
+		}
 		m := scanListMarker(lines[i])
-		if m == nil || m.ordered != first.ordered {
+		if m == nil || m.ordered != first.ordered || m.bullet != first.bullet || m.delim != first.delim {
 			break
 		}
 
@@ -211,6 +390,11 @@ func (p *parser) parseList(lines []string, start int) (*Node, int) {
 		for j < len(lines) {
 			line := lines[j]
 			if isBlank(line) {
+				if m.rest == "" && len(itemLines) == 1 && itemLines[0] == "" && !trailingBlank {
+					// An empty marker followed immediately by a blank line is
+					// an empty item; later indented text is not its content.
+					break
+				}
 				itemLines = append(itemLines, "")
 				trailingBlank = true
 				j++
@@ -239,16 +423,16 @@ func (p *parser) parseList(lines []string, start int) (*Node, int) {
 			break
 		}
 
-		// Drop trailing blank lines but remember that the item was separated
-		// from the next one by a blank line.
+		// Leading/trailing blank lines are not item content and do not make
+		// the list loose by themselves.
+		for len(itemLines) > 0 && isBlank(itemLines[0]) {
+			itemLines = itemLines[1:]
+		}
 		for len(itemLines) > 0 && isBlank(itemLines[len(itemLines)-1]) {
 			itemLines = itemLines[:len(itemLines)-1]
 		}
-		for _, il := range itemLines {
-			if isBlank(il) {
-				loose = true
-				break
-			}
+		if itemItemLoose(itemLines) {
+			loose = true
 		}
 
 		item := &Node{Kind: ListItem}
@@ -269,8 +453,21 @@ func (p *parser) parseList(lines []string, start int) (*Node, int) {
 		if i >= len(lines) {
 			break
 		}
+		if isBlank(lines[i]) {
+			k := i
+			for k < len(lines) && isBlank(lines[k]) {
+				k++
+			}
+			if k < len(lines) {
+				if nm := scanListMarker(lines[k]); nm != nil && sameListMarker(nm, first) {
+					loose = true
+					i = k
+					continue
+				}
+			}
+		}
 		if trailingBlank {
-			if nm := scanListMarker(lines[i]); nm != nil && nm.ordered == first.ordered {
+			if nm := scanListMarker(lines[i]); nm != nil && sameListMarker(nm, first) {
 				loose = true
 			}
 		}
@@ -303,7 +500,7 @@ func (p *parser) parseTable(lines []string, start int) (*Node, int, bool) {
 	table := &Node{Kind: Table, Aligns: aligns}
 	header := &Node{Kind: TableRow, Header: true}
 	for _, c := range headerCells {
-		header.Children = append(header.Children, &Node{Kind: TableCell, Children: parseInline(c)})
+		header.Children = append(header.Children, &Node{Kind: TableCell, Children: parseInline(c, p.refs)})
 	}
 	table.Children = append(table.Children, header)
 
@@ -316,7 +513,7 @@ func (p *parser) parseTable(lines []string, start int) (*Node, int, bool) {
 		if nm := scanListMarker(line); nm != nil {
 			break
 		}
-		if _, ok := scanATX(line); ok {
+		if _, ok := scanATX(line, nil); ok {
 			break
 		}
 		if _, ok := scanQuotePrefix(line); ok {
@@ -329,7 +526,7 @@ func (p *parser) parseTable(lines []string, start int) (*Node, int, bool) {
 			if c < len(cells) {
 				content = cells[c]
 			}
-			row.Children = append(row.Children, &Node{Kind: TableCell, Children: parseInline(content)})
+			row.Children = append(row.Children, &Node{Kind: TableCell, Children: parseInline(content, p.refs)})
 		}
 		table.Children = append(table.Children, row)
 		i++
@@ -343,7 +540,7 @@ func parseIndentedCode(lines []string, start int) (*Node, int) {
 	for i < len(lines) {
 		line := lines[i]
 		if isBlank(line) {
-			code = append(code, "")
+			code = append(code, stripIndent(line, 4))
 			i++
 			continue
 		}
@@ -353,51 +550,128 @@ func parseIndentedCode(lines []string, start int) (*Node, int) {
 		code = append(code, stripIndent(line, 4))
 		i++
 	}
-	for len(code) > 0 && code[len(code)-1] == "" {
+	for len(code) > 0 && strings.TrimSpace(code[len(code)-1]) == "" {
 		code = code[:len(code)-1]
 	}
 	return &Node{Kind: CodeBlock, Literal: strings.Join(code, "\n")}, i
 }
 
 func parseHTMLBlock(lines []string, start int) (*Node, int) {
-	first := strings.TrimSpace(lines[start])
-	lower := strings.ToLower(first)
+	kind := htmlBlockKind(lines[start])
 	i := start
 	var raw []string
-
-	switch {
-	case strings.HasPrefix(lower, "<!--"):
+	appendLine := func(line string) bool {
+		raw = append(raw, line)
+		i++
+		return true
+	}
+	switch kind {
+	case 1:
+		tag := htmlBlockTagName(lines[start])
+		closing := "</" + tag
 		for i < len(lines) {
-			raw = append(raw, lines[i])
-			done := strings.Contains(lines[i], "-->")
-			i++
+			done := strings.Contains(strings.ToLower(lines[i]), closing)
+			appendLine(lines[i])
 			if done {
 				break
 			}
 		}
-	case strings.HasPrefix(lower, "<script"), strings.HasPrefix(lower, "<style"), strings.HasPrefix(lower, "<pre"):
-		tag := "script"
-		if strings.HasPrefix(lower, "<style") {
-			tag = "style"
-		} else if strings.HasPrefix(lower, "<pre") {
-			tag = "pre"
-		}
-		closing := "</" + tag
+	case 2:
 		for i < len(lines) {
-			raw = append(raw, lines[i])
-			done := strings.Contains(strings.ToLower(lines[i]), closing)
-			i++
+			done := strings.Contains(lines[i], "-->")
+			appendLine(lines[i])
+			if done {
+				break
+			}
+		}
+	case 3:
+		for i < len(lines) {
+			done := strings.Contains(lines[i], "?>")
+			appendLine(lines[i])
+			if done {
+				break
+			}
+		}
+	case 4:
+		for i < len(lines) {
+			done := strings.Contains(lines[i], ">")
+			appendLine(lines[i])
+			if done {
+				break
+			}
+		}
+	case 5:
+		for i < len(lines) {
+			done := strings.Contains(lines[i], "]]>")
+			appendLine(lines[i])
 			if done {
 				break
 			}
 		}
 	default:
 		for i < len(lines) && !isBlank(lines[i]) {
-			raw = append(raw, lines[i])
-			i++
+			appendLine(lines[i])
 		}
 	}
+	for len(raw) > 0 && raw[len(raw)-1] == "" {
+		raw = raw[:len(raw)-1]
+	}
 	return &Node{Kind: HTMLBlock, Literal: strings.Join(raw, "\n")}, i
+}
+
+func htmlBlockTagName(line string) string {
+	i := 0
+	for i < len(line) && i < 3 && line[i] == ' ' {
+		i++
+	}
+	if i >= len(line) || line[i] != '<' {
+		return ""
+	}
+	i++
+	if i < len(line) && line[i] == '/' {
+		i++
+	}
+	j := i
+	for j < len(line) && (isAlpha(line[j]) || isDigit(line[j]) || line[j] == '-') {
+		j++
+	}
+	return strings.ToLower(line[i:j])
+}
+
+func htmlBlockKind(line string) int {
+	i := 0
+	for i < len(line) && i < 3 && line[i] == ' ' {
+		i++
+	}
+	if i >= len(line) || line[i] != '<' {
+		return 0
+	}
+	lower := strings.ToLower(line[i:])
+	switch {
+	case strings.HasPrefix(lower, "<!--"):
+		return 2
+	case strings.HasPrefix(lower, "<?"):
+		return 3
+	case strings.HasPrefix(lower, "<![cdata["):
+		return 5
+	case len(lower) > 2 && lower[1] == '!' && isAlpha(lower[2]):
+		return 4
+	}
+	tag := htmlBlockTagName(line)
+	closing := strings.HasPrefix(lower, "</")
+	if !closing {
+		switch tag {
+		case "script", "pre", "style", "textarea":
+			return 1
+		}
+	}
+	if htmlBlockTags[tag] {
+		return 6
+	}
+	if end, ok := scanHTMLTag(line, i); ok && strings.TrimSpace(line[end:]) == "" {
+		return 7
+	}
+	return 0
 }
 
 func blockStart(lines []string, i int) bool {
@@ -405,7 +679,7 @@ func blockStart(lines []string, i int) bool {
 	if isBlank(line) {
 		return true
 	}
-	if _, ok := scanATX(line); ok {
+	if _, ok := scanATX(line, nil); ok {
 		return true
 	}
 	if _, _, _, _, ok := scanFence(line); ok {
@@ -438,7 +712,53 @@ type listMarker struct {
 	spaces    int
 	ordered   bool
 	start     int
+	bullet    byte
+	delim     byte
 	rest      string
+}
+
+func sameListMarker(a, b *listMarker) bool {
+	return a != nil && b != nil && a.ordered == b.ordered && a.bullet == b.bullet && a.delim == b.delim
+}
+
+func itemItemLoose(lines []string) bool {
+	nested := -1
+	nestedIndent := 0
+	inFence := false
+	var fenceCh byte
+	var fenceN int
+	for i, line := range lines {
+		if inFence {
+			if isClosingFence(line, fenceCh, fenceN) {
+				inFence = false
+			}
+			continue
+		}
+		if _, ch, n, _, ok := scanFence(line); ok {
+			inFence, fenceCh, fenceN = true, ch, n
+			continue
+		}
+		if nested < 0 {
+			if m := scanListMarker(line); m != nil {
+				nested = i
+				nestedIndent = m.indent
+			}
+		}
+		if !isBlank(line) {
+			continue
+		}
+		if nested >= 0 && i > nested {
+			j := i + 1
+			for j < len(lines) && isBlank(lines[j]) {
+				j++
+			}
+			if j >= len(lines) || indentColumns(lines[j]) >= nestedIndent {
+				continue
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func scanListMarker(line string) *listMarker {
@@ -455,9 +775,12 @@ func scanListMarker(line string) *listMarker {
 	markerLen := 0
 
 	c := line[i]
+	bullet := byte(0)
+	delim := byte(0)
 	switch {
 	case c == '-' || c == '+' || c == '*':
 		markerLen = 1
+		bullet = c
 		i++
 	case c >= '0' && c <= '9':
 		j := i
@@ -469,6 +792,7 @@ func scanListMarker(line string) *listMarker {
 		}
 		ordered = true
 		start = atoiSmall(line[i:j])
+		delim = line[j]
 		markerLen = j - i + 1
 		i = j + 1
 	default:
@@ -478,12 +802,23 @@ func scanListMarker(line string) *listMarker {
 	if i < len(line) && line[i] != ' ' && line[i] != '\t' {
 		return nil
 	}
+	col := leading + markerLen
 	spaces := 0
-	for i < len(line) && (line[i] == ' ' || line[i] == '\t') && spaces < 4 {
+	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+		if line[i] == '\t' {
+			spaces += 4 - (col+spaces)%4
+		} else {
+			spaces++
+		}
 		i++
-		spaces++
 	}
-
+	rest := line[i:]
+	if spaces > 4 {
+		// Five or more columns: one belongs to the marker, the rest is
+		// content indentation (often an indented code block).
+		rest = strings.Repeat(" ", spaces-1) + rest
+		spaces = 1
+	}
 	indent := leading + markerLen + spaces
 	if spaces == 0 {
 		indent = leading + markerLen + 1
@@ -495,11 +830,13 @@ func scanListMarker(line string) *listMarker {
 		spaces:    spaces,
 		ordered:   ordered,
 		start:     start,
-		rest:      line[i:],
+		bullet:    bullet,
+		delim:     delim,
+		rest:      rest,
 	}
 }
 
-func scanATX(line string) (*Node, bool) {
+func scanATX(line string, refs map[string]linkRef) (*Node, bool) {
 	i := 0
 	for i < len(line) && i < 3 && line[i] == ' ' {
 		i++
@@ -520,7 +857,7 @@ func scanATX(line string) (*Node, bool) {
 	}
 	content := strings.TrimSpace(line[pos:])
 	content = trimClosingHashes(content)
-	return &Node{Kind: Heading, Level: level, Children: parseInline(content)}, true
+	return &Node{Kind: Heading, Level: level, Children: parseInline(content, refs)}, true
 }
 
 func trimClosingHashes(s string) string {
@@ -646,8 +983,20 @@ func scanQuotePrefix(line string) (string, bool) {
 		return "", false
 	}
 	i++
-	if i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+	col := i
+	ws := 0
+	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+		if line[i] == '\t' {
+			n := 4 - (col+ws)%4
+			ws += n
+		} else {
+			ws++
+		}
 		i++
+	}
+	if ws > 0 {
+		// One space belongs to the quote marker; the rest is content indent.
+		return strings.Repeat(" ", ws-1) + line[i:], true
 	}
 	return line[i:], true
 }
@@ -789,6 +1138,207 @@ func splitTableRow(line string) []string {
 	return cells
 }
 
+// parseRefDef parses a CommonMark link reference definition, including labels,
+// destinations and titles split across lines. The caller skips the consumed
+// lines. Invalid definitions are left as ordinary paragraph text.
+func (p *parser) parseRefDef(lines []string, start int) (string, linkRef, int, bool) {
+	li := start
+	line := lines[li]
+	pos := 0
+	for pos < len(line) && pos < 3 && line[pos] == ' ' {
+		pos++
+	}
+	if pos >= len(line) || line[pos] != '[' {
+		return "", linkRef{}, start, false
+	}
+	pos++
+
+	var label strings.Builder
+	for {
+		line = lines[li]
+		seg := line[pos:]
+		k := 0
+		found := false
+		for k < len(seg) {
+			if seg[k] == '\\' && k+1 < len(seg) {
+				k += 2
+				continue
+			}
+			if seg[k] == '[' {
+				return "", linkRef{}, start, false
+			}
+			if seg[k] == ']' {
+				if k+1 < len(seg) && seg[k+1] == ':' {
+					label.WriteString(seg[:k])
+					pos = pos + k + 2
+					found = true
+					break
+				}
+			}
+			k++
+		}
+		if found {
+			break
+		}
+		label.WriteString(seg)
+		label.WriteByte('\n')
+		li++
+		if li >= len(lines) || isBlank(lines[li]) {
+			return "", linkRef{}, start, false
+		}
+		pos = 0
+	}
+	rawLabel := label.String()
+	if strings.TrimSpace(rawLabel) == "" {
+		return "", linkRef{}, start, false
+	}
+
+	line = lines[li]
+	// Destination may begin on the current line or the next one.
+	for pos < len(line) && (line[pos] == ' ' || line[pos] == '\t') {
+		pos++
+	}
+	if pos >= len(line) {
+		li++
+		if li >= len(lines) || isBlank(lines[li]) {
+			return "", linkRef{}, start, false
+		}
+		line = lines[li]
+		pos = 0
+		for pos < len(line) && (line[pos] == ' ' || line[pos] == '\t') {
+			pos++
+		}
+	}
+	if pos >= len(line) {
+		return "", linkRef{}, start, false
+	}
+
+	dest := ""
+	if line[pos] == '<' {
+		j := pos + 1
+		for j < len(line) && line[j] != '>' {
+			if line[j] == '\\' && j+1 < len(line) {
+				j += 2
+				continue
+			}
+			j++
+		}
+		if j >= len(line) || line[j] != '>' {
+			return "", linkRef{}, start, false
+		}
+		dest = line[pos+1 : j]
+		pos = j + 1
+	} else {
+		j := pos
+		for j < len(line) && line[j] != ' ' && line[j] != '\t' {
+			j++
+		}
+		if j == pos {
+			return "", linkRef{}, start, false
+		}
+		dest = line[pos:j]
+		pos = j
+	}
+
+	afterDestLine := li
+	afterDestSpace := false
+	for pos < len(line) && (line[pos] == ' ' || line[pos] == '\t') {
+		pos++
+		afterDestSpace = true
+	}
+	title := ""
+	consumedTitle := false
+	if pos < len(line) && afterDestSpace {
+		startLine, startPos := li, pos
+		t, endLine, endPos, ok := parseRefTitle(lines, startLine, startPos)
+		if !ok {
+			return "", linkRef{}, start, false
+		}
+		for endPos < len(lines[endLine]) && (lines[endLine][endPos] == ' ' || lines[endLine][endPos] == '\t') {
+			endPos++
+		}
+		if strings.TrimSpace(lines[endLine][endPos:]) != "" {
+			return "", linkRef{}, start, false
+		}
+		title = t
+		li, pos = endLine, endPos
+		consumedTitle = true
+	} else if pos >= len(line) {
+		// A title may start on the following line. Try it, but if it is not a
+		// complete title with only trailing whitespace, keep the definition
+		// without consuming that line.
+		next := li + 1
+		if next < len(lines) && !isBlank(lines[next]) {
+			np := 0
+			for np < len(lines[next]) && (lines[next][np] == ' ' || lines[next][np] == '\t') {
+				np++
+			}
+			if np < len(lines[next]) && (lines[next][np] == '"' || lines[next][np] == '\'' || lines[next][np] == '(') {
+				if t, endLine, endPos, ok := parseRefTitle(lines, next, np); ok {
+					for endPos < len(lines[endLine]) && (lines[endLine][endPos] == ' ' || lines[endLine][endPos] == '\t') {
+						endPos++
+					}
+					if strings.TrimSpace(lines[endLine][endPos:]) == "" {
+						title = t
+						li, pos = endLine, endPos
+						consumedTitle = true
+					}
+				}
+			}
+		}
+	}
+	if !consumedTitle && strings.TrimSpace(lines[afterDestLine][pos:]) != "" {
+		return "", linkRef{}, start, false
+	}
+	if !consumedTitle {
+		li = afterDestLine
+	}
+	next := li + 1
+	return normalizeRefLabel(rawLabel), linkRef{
+		dest:  decodeEntities(unescapeMarkdown(dest)),
+		title: decodeEntities(unescapeMarkdown(title)),
+	}, next, true
+}
+
+func parseRefTitle(lines []string, li, pos int) (string, int, int, bool) {
+	line := lines[li]
+	op := line[pos]
+	cl := byte('"')
+	switch op {
+	case '\'':
+		cl = '\''
+	case '(':
+		cl = ')'
+	case '"':
+	default:
+		return "", 0, 0, false
+	}
+	var b strings.Builder
+	i := pos + 1
+	for {
+		for i < len(line) {
+			if line[i] == '\\' && i+1 < len(line) {
+				b.WriteByte(line[i])
+				b.WriteByte(line[i+1])
+				i += 2
+				continue
+			}
+			if line[i] == cl {
+				return b.String(), li, i + 1, true
+			}
+			b.WriteByte(line[i])
+			i++
+		}
+		b.WriteByte('\n')
+		li++
+		if li >= len(lines) || isBlank(lines[li]) {
+			return "", 0, 0, false
+		}
+		line = lines[li]
+		i = 0
+	}
+}
+
 func scanRefDef(line string) (string, linkRef, bool) {
 	i := 0
 	for i < len(line) && i < 3 && line[i] == ' ' {
@@ -887,49 +1437,7 @@ var htmlBlockTags = map[string]bool{
 }
 
 func isHTMLBlockStart(line string) bool {
-	i := 0
-	for i < len(line) && i < 3 && line[i] == ' ' {
-		i++
-	}
-	if i >= len(line) || line[i] != '<' {
-		return false
-	}
-	lower := strings.ToLower(line[i:])
-	switch {
-	case strings.HasPrefix(lower, "<!--"),
-		strings.HasPrefix(lower, "<?"),
-		strings.HasPrefix(lower, "<![cdata["),
-		strings.HasPrefix(lower, "<!doctype"):
-		return true
-	}
-	if strings.HasPrefix(lower, "<!") {
-		return true
-	}
-
-	j := i + 1
-	if j < len(line) && line[j] == '/' {
-		j++
-	}
-	k := j
-	for k < len(line) && isAlpha(line[k]) {
-		k++
-	}
-	if k == j {
-		return false
-	}
-	if !htmlBlockTags[strings.ToLower(line[j:k])] {
-		return false
-	}
-	if k == len(line) {
-		return true
-	}
-	switch line[k] {
-	case ' ', '\t', '>':
-		return true
-	case '/':
-		return k+1 < len(line) && line[k+1] == '>'
-	}
-	return false
+	return htmlBlockKind(line) != 0
 }
 
 // --- small helpers --------------------------------------------------------
@@ -962,7 +1470,7 @@ func indentColumns(s string) int {
 		case ' ':
 			n++
 		case '\t':
-			n += 4
+			n += 4 - n%4
 		default:
 			return n
 		}
@@ -973,19 +1481,27 @@ func indentColumns(s string) int {
 func stripIndent(s string, n int) string {
 	i := 0
 	col := 0
+	var out strings.Builder
 	for i < len(s) && col < n {
 		switch s[i] {
 		case ' ':
 			col++
 			i++
 		case '\t':
-			col += 4
-			i++
+			next := col + 4 - col%4
+			if next <= n {
+				col = next
+				i++
+			} else {
+				out.WriteString(strings.Repeat(" ", next-n))
+				col = next
+				i++
+			}
 		default:
-			return s[i:]
+			return out.String() + s[i:]
 		}
 	}
-	return s[i:]
+	return out.String() + s[i:]
 }
 
 func atoiSmall(s string) int {

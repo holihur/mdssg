@@ -17,7 +17,7 @@ import (
 
 // cacheVersion must be bumped whenever the generated output changes without a
 // corresponding change in content, templates or configuration.
-const cacheVersion = 3
+const cacheVersion = 5
 
 const cacheFileName = ".mdssg-cache.json"
 
@@ -117,21 +117,20 @@ func templateFingerprint(cfg *Config) (string, error) {
 		_, _ = h.Write([]byte{0})
 	}
 
-	themePath := cfg.ThemePath()
-	if themePath == "" {
-		names, err := fs.Glob(embeddedTheme, "theme/*.html")
+	names, err := fs.Glob(embeddedTheme, "theme/*.html")
+	if err != nil {
+		return "", err
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		data, err := embeddedTheme.ReadFile(name)
 		if err != nil {
 			return "", err
 		}
-		sort.Strings(names)
-		for _, name := range names {
-			data, err := embeddedTheme.ReadFile(name)
-			if err != nil {
-				return "", err
-			}
-			writeTemplate(name, data)
-		}
-	} else {
+		writeTemplate(name, data)
+	}
+
+	if themePath := cfg.ThemePath(); themePath != "" {
 		files, err := filepath.Glob(filepath.Join(themePath, "*.html"))
 		if err != nil {
 			return "", err
@@ -143,6 +142,9 @@ func templateFingerprint(cfg *Config) (string, error) {
 				return "", err
 			}
 			writeTemplate(filepath.Base(name), data)
+		}
+		if data, err := os.ReadFile(filepath.Join(themePath, "theme.json")); err == nil {
+			writeTemplate("theme.json", data)
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

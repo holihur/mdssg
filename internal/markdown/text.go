@@ -15,6 +15,9 @@ func writePlainText(b *strings.Builder, n *Node) {
 	case CodeBlock:
 		b.WriteString(n.Literal)
 		b.WriteByte(' ')
+	case Media:
+		b.WriteString(n.Alt)
+		b.WriteByte(' ')
 	case SoftBreak, HardBreak:
 		b.WriteByte(' ')
 	case RawHTML, HTMLBlock, TaskCheckbox, ThematicBreak:
@@ -36,7 +39,7 @@ func writePlainText(b *strings.Builder, n *Node) {
 
 func isBlockKind(k Kind) bool {
 	switch k {
-	case Document, Paragraph, Heading, BlockQuote, List, ListItem, Table, TableRow, TableCell:
+	case Document, Paragraph, Heading, BlockQuote, List, ListItem, Table, TableRow, TableCell, Media:
 		return true
 	}
 	return false

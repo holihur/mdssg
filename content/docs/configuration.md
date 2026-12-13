@@ -19,6 +19,8 @@ description: site.json 字段、路径解析规则和命令行参数说明。
   "contentDir": "content",
   "outputDir": "public",
   "staticDir": "static",
+  "theme": "",
+  "themesDir": "themes",
   "themeDir": "",
   "perPage": 10,
   "timezone": "Asia/Shanghai",
@@ -27,6 +29,8 @@ description: site.json 字段、路径解析规则和命令行参数说明。
   "pdf": true,
   "pdfFont": "",
   "markdown": true,
+  "plugins": {},
+  "hooks": {},
   "headerFile": "header.md",
   "footerFile": "footer.md",
   "sideFile": "side.md",
@@ -44,7 +48,9 @@ description: site.json 字段、路径解析规则和命令行参数说明。
 | `contentDir` | `content` | Markdown 内容目录 |
 | `outputDir` | `public` | 输出目录；默认构建前清空，`-keep` 可保留 |
 | `staticDir` | `static` | 静态资源目录，内容复制到输出根目录 |
-| `themeDir` | `""` | 自定义主题目录；为空时使用内嵌主题 |
+| `theme` | `""` | 命名主题，在 `themesDir/<name>` 下查找；`default` / `embedded` 使用内嵌主题 |
+| `themesDir` | `themes` | 命名主题的根目录 |
+| `themeDir` | `""` | 显式主题目录；与 `theme` 二选一，适合旧项目或完整主题 |
 | `perPage` | `10` | 首页每页文章数 |
 | `timezone` | 本地时区 | 解析无时区日期的时区，例如 `Asia/Shanghai` |
 | `mermaid` | `true` | 是否在构建时把 `mermaid` 代码块渲染为 SVG |
@@ -52,6 +58,8 @@ description: site.json 字段、路径解析规则和命令行参数说明。
 | `pdf` | `true` | 是否为文章和 Changelog 生成 PDF |
 | `pdfFont` | 自动探测 | TTF/TTC 字体路径；建议包含中文 |
 | `markdown` | `true` | 是否输出原始 Markdown 和 `/llms.txt` |
+| `plugins` | `{}` | 构建时外部程序插件，见[插件](/posts/docs/plugins/) |
+| `hooks` | `{}` | 构建前后 shell 钩子，见[构建钩子](/posts/docs/hooks/) |
 | `headerFile` | `header.md` | 全站页头 Markdown；设为 `-` / `none` 关闭 |
 | `footerFile` | `footer.md` | 全站页脚 Markdown；设为 `-` / `none` 关闭 |
 | `sideFile` | `side.md` | 目录树覆盖文件；设为 `-` / `none` 时始终用自动树 |
@@ -72,7 +80,7 @@ sites/
 mdssg build -config sites/blog.json
 ```
 
-- `contentDir`、`outputDir`、`staticDir`、`themeDir` 以及各 Markdown 文件路径都相对于配置文件
+- `contentDir`、`outputDir`、`staticDir`、`themesDir`、`themeDir` 以及各 Markdown 文件路径都相对于配置文件
 - `outputDir` 不能是项目根、内容目录或文件系统根目录，配置加载时会直接报错
 - `baseURL` 末尾的 `/` 会被去掉；为空时 canonical 和 RSS 链接退化为站点根路径
 

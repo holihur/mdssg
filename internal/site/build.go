@@ -63,6 +63,10 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		opts.Keep = true
 	}
 
+	if err := cfg.runHook("pre"); err != nil {
+		return nil, err
+	}
+
 	posts, err := loadPosts(cfg, opts.Drafts, opts.parseCache)
 	if err != nil {
 		return nil, err
@@ -73,6 +77,8 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	homeDoc := findHomeDoc(posts)
+	tr := uiStrings(cfg.Language)
 
 	changelog, hasChangelog, err := loadChangelog(cfg)
 	if err != nil {
@@ -127,6 +133,10 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		}
 	}
 
+	themeInfo, err := loadThemeInfo(cfg)
+	if err != nil {
+		return nil, err
+	}
 	siteInfo := SiteInfo{
 		Title:        cfg.Title,
 		Description:  cfg.Description,
@@ -134,6 +144,9 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		Author:       cfg.Author,
 		Language:     cfg.Language,
 		HasChangelog: hasChangelog,
+		HasDocs:      homeDoc != nil,
+		HasSearch:    tmpl.Lookup("search.html") != nil,
+		Theme:        themeInfo,
 		AssetVersion: styleVersion(cfg),
 		Header:       headerHTML,
 		Footer:       footerHTML,
@@ -156,8 +169,32 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		}
 	}
 
+	// Search index and search page.
+	if siteInfo.HasSearch {
+		searchIndexData := buildSearchIndex(posts, nav)
+		if _, err := b.page("search.json", hashBytes([]byte("search"), []byte(cacheVersionString()), searchIndexData), func() ([]byte, error) {
+			return searchIndexData, nil
+		}); err != nil {
+			return nil, err
+		}
+		searchData := &PageData{
+			Site:          siteInfo,
+			Title:         tr["ui.searchTitle"],
+			Description:   tr["ui.searchHint"],
+			CanonicalPath: "/search/",
+			Year:          year,
+			Generated:     generated,
+		}
+		if _, err := b.page("search/index.html", b.pageFingerprint(searchData), func() ([]byte, error) {
+			return renderTemplate(tmpl, "search.html", searchData)
+		}); err != nil {
+			return nil, fmt.Errorf("search page: %w", err)
+		}
+	}
+
 	// Posts.
-	for i, p := range posts {
+	for _, p := range posts {
+		scoped, navTitle := scopeNav(nav, p.URL)
 		data := &PageData{
 			Site:          siteInfo,
 			Title:         p.Title,
@@ -165,15 +202,26 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 			CanonicalPath: p.URL,
 			BodyClass:     "container-wide",
 			Post:          p,
-			Nav:           markNavActive(nav, p.URL),
+			Nav:           markNavActive(scoped, p.URL),
+			NavTitle:      navTitle,
+			Breadcrumbs:   breadcrumbsFor(nav, p.URL, tr["nav.home"], p.Title),
 			Year:          year,
 			Generated:     generated,
 		}
-		if i > 0 {
-			data.NextPost = posts[i-1]
-		}
-		if i+1 < len(posts) {
-			data.PrevPost = posts[i+1]
+		if prev, next, ok := navNeighbors(scoped, p.URL); ok {
+			if prev.URL != "" {
+				data.PrevPost = navPost(prev)
+			}
+			if next.URL != "" {
+				data.NextPost = navPost(next)
+			}
+		} else if idx := postIndex(posts, p); idx >= 0 {
+			if idx > 0 {
+				data.NextPost = posts[idx-1]
+			}
+			if idx+1 < len(posts) {
+				data.PrevPost = posts[idx+1]
+			}
 		}
 		name := p.Template
 		if name == "" {
@@ -192,6 +240,7 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 
 	// Changelog page.
 	if hasChangelog {
+		scoped, navTitle := scopeNav(nav, changelog.URL)
 		data := &PageData{
 			Site:          siteInfo,
 			Title:         changelog.Title,
@@ -199,7 +248,9 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 			CanonicalPath: changelog.URL,
 			BodyClass:     "container-wide",
 			Post:          changelog,
-			Nav:           markNavActive(nav, changelog.URL),
+			Nav:           markNavActive(scoped, changelog.URL),
+			NavTitle:      navTitle,
+			Breadcrumbs:   breadcrumbsFor(nav, changelog.URL, tr["nav.home"], changelog.Title),
 			Year:          year,
 			Generated:     generated,
 		}
@@ -222,7 +273,7 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		if pageNum > 1 {
 			canonical = fmt.Sprintf("/page/%d/", pageNum)
 			rel = fmt.Sprintf("page/%d/index.html", pageNum)
-			title = fmt.Sprintf("Page %d", pageNum)
+			title = fmt.Sprintf(tr["ui.pageTitle"], pageNum)
 		}
 		if pageNum > 1 {
 			pagination.HasPrev = true
@@ -241,6 +292,8 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 			Description:   cfg.Description,
 			CanonicalPath: canonical,
 			Posts:         group,
+			HomeDoc:       homeDoc,
+			Nav:           nav,
 			Tags:          tags,
 			Pagination:    pagination,
 			Year:          year,
@@ -261,8 +314,8 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	}
 	listData := &PageData{
 		Site:          siteInfo,
-		Title:         "Posts",
-		Description:   "All posts, newest first.",
+		Title:         tr["nav.posts"],
+		Description:   tr["ui.allPostsDesc"],
 		CanonicalPath: "/posts/",
 		Posts:         posts,
 		Tags:          tags,
@@ -279,7 +332,7 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	// Tag index and tag pages.
 	tagIndexData := &PageData{
 		Site:          siteInfo,
-		Title:         "Tags",
+		Title:         tr["nav.tags"],
 		Description:   "All tags on " + cfg.Title,
 		CanonicalPath: "/tags/",
 		Tags:          tags,
@@ -303,8 +356,8 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		}
 		data := &PageData{
 			Site:          siteInfo,
-			Title:         "Tag: " + tag.Name,
-			Description:   fmt.Sprintf("Posts tagged %q", tag.Name),
+			Title:         fmt.Sprintf(tr["ui.tagTitle"], tag.Name),
+			Description:   fmt.Sprintf(tr["ui.tagDesc"], tag.Name),
 			CanonicalPath: tag.URL,
 			Posts:         tagged,
 			Tag:           tag,
@@ -323,7 +376,7 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	// Archive.
 	archiveData := &PageData{
 		Site:          siteInfo,
-		Title:         "Archive",
+		Title:         tr["ui.archive"],
 		Description:   "All posts by year",
 		CanonicalPath: "/archive/",
 		Posts:         posts,
@@ -340,7 +393,7 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	// 404 page.
 	notFoundData := &PageData{
 		Site:          siteInfo,
-		Title:         "Page not found",
+		Title:         tr["ui.notFoundTitle"],
 		CanonicalPath: "/404.html",
 		Year:          year,
 		Generated:     generated,
@@ -392,6 +445,10 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 		log.Printf("warning: %v", err)
 	}
 
+	if err := cfg.runHook("post"); err != nil {
+		return nil, err
+	}
+
 	return &Result{
 		Posts:     len(posts),
 		Pages:     b.pages,
@@ -405,6 +462,24 @@ func BuildSite(cfg *Config, opts BuildOptions) (*Result, error) {
 	}, nil
 }
 
+func findHomeDoc(posts []*Post) *Post {
+	for _, p := range posts {
+		if p.URL == "/posts/docs/" || p.Slug == "docs" {
+			return p
+		}
+	}
+	return nil
+}
+
+func postIndex(posts []*Post, target *Post) int {
+	for i, p := range posts {
+		if p == target {
+			return i
+		}
+	}
+	return -1
+}
+
 func cacheVersionString() string {
 	return fmt.Sprintf("%d", cacheVersion)
 }
@@ -413,12 +488,13 @@ func cacheVersionString() string {
 // the CSS changes, avoiding stale copies on mobile browsers and CDNs.
 func styleVersion(cfg *Config) string {
 	var parts [][]byte
-	if cfg.ThemePath() == "" {
-		if data, err := embeddedTheme.ReadFile("theme/static/style.css"); err == nil {
+	if data, err := embeddedTheme.ReadFile("theme/static/style.css"); err == nil {
+		parts = append(parts, data)
+	}
+	if themePath := cfg.ThemePath(); themePath != "" {
+		if data, err := os.ReadFile(filepath.Join(themePath, "static", "style.css")); err == nil {
 			parts = append(parts, data)
 		}
-	} else if data, err := os.ReadFile(filepath.Join(cfg.ThemePath(), "static", "style.css")); err == nil {
-		parts = append(parts, data)
 	}
 	if data, err := os.ReadFile(filepath.Join(cfg.StaticPath(), "style.css")); err == nil {
 		parts = append(parts, data)
@@ -430,16 +506,35 @@ func styleVersion(cfg *Config) string {
 }
 
 func loadTemplates(cfg *Config) (*template.Template, error) {
+	tr := uiStrings(cfg.Language)
 	funcs := template.FuncMap{
 		"safe":  func(s string) template.HTML { return template.HTML(s) },
 		"join":  strings.Join,
 		"lower": strings.ToLower,
+		"t": func(key string) string {
+			if v, ok := tr[key]; ok {
+				return v
+			}
+			return key
+		},
+		"tf": func(key string, args ...any) string {
+			format, ok := tr[key]
+			if !ok {
+				format = key
+			}
+			return fmt.Sprintf(format, args...)
+		},
 	}
 	t := template.New("").Funcs(funcs)
 
+	// Start with the embedded theme so a custom theme can override only the
+	// templates it cares about. ParseFiles replaces same-named templates.
+	if _, err := t.ParseFS(embeddedTheme, "theme/*.html"); err != nil {
+		return nil, err
+	}
 	themePath := cfg.ThemePath()
 	if themePath == "" {
-		return t.ParseFS(embeddedTheme, "theme/*.html")
+		return t, nil
 	}
 	info, err := os.Stat(themePath)
 	if err != nil || !info.IsDir() {
@@ -449,10 +544,12 @@ func loadTemplates(cfg *Config) (*template.Template, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(files) == 0 {
-		return nil, fmt.Errorf("theme %s contains no *.html templates", themePath)
+	if len(files) > 0 {
+		if _, err := t.ParseFiles(files...); err != nil {
+			return nil, err
+		}
 	}
-	return t.ParseFiles(files...)
+	return t, nil
 }
 
 func renderTemplate(t *template.Template, name string, data *PageData) ([]byte, error) {
@@ -524,14 +621,16 @@ func robotsTxt(cfg *Config) string {
 
 func (b *builder) copyStatic() error {
 	cfg := b.cfg
-	themePath := cfg.ThemePath()
-	if themePath == "" {
-		if err := b.copyEmbeddedStatic(); err != nil {
-			return err
-		}
-	} else if info, err := os.Stat(filepath.Join(themePath, "static")); err == nil && info.IsDir() {
-		if err := b.copyTree(filepath.Join(themePath, "static"), "static"); err != nil {
-			return err
+	// Layered assets: embedded fallback, then the selected theme, then the
+	// site's own static directory. Later layers override same-named files.
+	if err := b.copyEmbeddedStatic(); err != nil {
+		return err
+	}
+	if themePath := cfg.ThemePath(); themePath != "" {
+		if info, err := os.Stat(filepath.Join(themePath, "static")); err == nil && info.IsDir() {
+			if err := b.copyTree(filepath.Join(themePath, "static"), "static"); err != nil {
+				return err
+			}
 		}
 	}
 	if info, err := os.Stat(cfg.StaticPath()); err == nil && info.IsDir() {

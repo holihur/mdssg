@@ -71,7 +71,7 @@ go test ./internal/markdown -v
 go test ./internal/site -run TestMobile -v
 ```
 
-测试覆盖 Markdown/Mermaid 解析、PDF 输出、站点构建、增量缓存、目录树、移动端 head 与 CSS 等。构建站点本身也是常用的集成检查：
+测试覆盖 Markdown/Mermaid 解析、PDF 输出、站点构建、增量缓存、目录树、搜索索引、面包屑/上下篇顺序、移动端 head 与 CSS 等。构建站点本身也是常用的集成检查：
 
 ```bash
 go run . build

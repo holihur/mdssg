@@ -24,20 +24,22 @@ type Tag struct {
 
 // Post is a parsed content file.
 type Post struct {
-	Title       string
-	Slug        string
-	URL         string
-	Date        time.Time
-	DateDisplay string
-	DateISO     string
-	Tags        []*Tag
-	Draft       bool
-	Description string
-	Author      string
-	Template    string
-	Extra       map[string]string
-	SourcePath  string
-	Markdown    string
+	Title          string
+	Slug           string
+	URL            string
+	Date           time.Time
+	DateDisplay    string
+	DateISO        string
+	Updated        time.Time
+	UpdatedDisplay string
+	Tags           []*Tag
+	Draft          bool
+	Description    string
+	Author         string
+	Template       string
+	Extra          map[string]string
+	SourcePath     string
+	Markdown       string
 
 	Content     template.HTML
 	PDFURL      string
@@ -50,6 +52,9 @@ type Post struct {
 	ReadingTime int
 
 	tagNames []string
+	// doc is the parsed AST after Mermaid/plugin resolution. It is shared by
+	// the HTML renderer and the PDF exporter.
+	doc *markdown.Node
 	// raw is the original source file, including front matter, published as
 	// Markdown for agents and other machine readers.
 	raw string
@@ -87,11 +92,21 @@ func loadPosts(cfg *Config, includeDrafts bool, cache map[string]*Post) ([]*Post
 			return err
 		}
 		src := string(data)
+		if !includeDrafts {
+			fm, _, err := parseFrontMatter(src, cfg.Location())
+			if err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+			if fm.Draft {
+				return nil
+			}
+		}
 
 		var post *Post
 		key := ""
 		if cache != nil {
-			key = hashStrings(path, cfg.Location().String(), cacheVersionString(), fmt.Sprintf("%t", cfg.MermaidEnabled()), src)
+			key = hashStrings(path, cfg.Location().String(), cacheVersionString(),
+				fmt.Sprintf("%t", cfg.MermaidEnabled()), pluginFingerprint(cfg), src)
 			used[key] = true
 			if cached, ok := cache[key]; ok {
 				post = clonePost(cached)
@@ -147,6 +162,9 @@ func parsePost(cfg *Config, contentRoot, path, src string) (*Post, error) {
 	}
 
 	doc := markdown.Parse(body)
+	if err := resolvePlugins(cfg, doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	plain := collapse(doc.PlainText())
 
 	title := fm.Title
@@ -211,6 +229,7 @@ func parsePost(cfg *Config, contentRoot, path, src string) (*Post, error) {
 		Slug:        slug,
 		URL:         "/posts/" + slug + "/",
 		Date:        date,
+		Updated:     fm.Updated,
 		Tags:        nil,
 		Draft:       fm.Draft,
 		Description: description,
@@ -227,11 +246,15 @@ func parsePost(cfg *Config, contentRoot, path, src string) (*Post, error) {
 		WordCount:   words,
 		ReadingTime: reading,
 		tagNames:    fm.Tags,
+		doc:         doc,
 		raw:         src,
 	}
 	if !date.IsZero() {
 		post.DateDisplay = date.Format("2006-01-02")
 		post.DateISO = date.Format("2006-01-02")
+	}
+	if !fm.Updated.IsZero() {
+		post.UpdatedDisplay = fm.Updated.Format("2006-01-02")
 	}
 	return post, nil
 }
@@ -397,6 +420,9 @@ func loadChangelog(cfg *Config) (*Post, bool, error) {
 	raw := string(data)
 
 	doc := markdown.Parse(body)
+	if err := resolvePlugins(cfg, doc); err != nil {
+		return nil, false, fmt.Errorf("%s: %w", path, err)
+	}
 	// Drop the leading H1 so it does not duplicate the page title.
 	if len(doc.Children) > 0 && doc.Children[0].Kind == markdown.Heading && doc.Children[0].Level == 1 {
 		doc.Children = doc.Children[1:]
@@ -429,6 +455,7 @@ func loadChangelog(cfg *Config) (*Post, bool, error) {
 		ShowTOC:     len(toc) > 0,
 		Plain:       plain,
 		Summary:     description,
+		doc:         doc,
 		raw:         raw,
 	}
 	return post, true, nil

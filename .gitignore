@@ -1,8 +1,12 @@
 /public/
 /bin/
 .mdssg-cache.json
+.mdssg/
 node_modules/
 
 # local goal state and ad-hoc binaries
 .pi/
 /mermaidparity
+
+# Rust build output in runnable specimens
+/specimens/*/target/

@@ -14,6 +14,9 @@ type SiteInfo struct {
 	Language     string
 	AssetVersion string
 	HasChangelog bool
+	HasDocs      bool
+	HasSearch    bool
+	Theme        ThemeInfo
 	Header       template.HTML
 	Footer       template.HTML
 	Extra        map[string]any
@@ -35,6 +38,13 @@ type YearGroup struct {
 	Posts []*Post
 }
 
+// Breadcrumb is one item in a document path.
+type Breadcrumb struct {
+	Title   string
+	URL     string
+	Current bool
+}
+
 // PageData is passed to every page template.
 type PageData struct {
 	Site          SiteInfo
@@ -44,10 +54,13 @@ type PageData struct {
 	BodyClass     string
 	Posts         []*Post
 	Post          *Post
+	HomeDoc       *Post
+	Breadcrumbs   []Breadcrumb
 	Tag           *Tag
 	Tags          []*Tag
 	Years         []YearGroup
 	Nav           []*NavItem
+	NavTitle      string
 	Pagination    Pagination
 	PrevPost      *Post
 	NextPost      *Post

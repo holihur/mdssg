@@ -1,4 +1,28 @@
 {{template "header" .}}
+{{if and .HomeDoc (not .Title)}}
+<section class="home-hero">
+  <h1>{{.Site.Title}}</h1>
+  {{if .Site.Description}}<p>{{.Site.Description}}</p>{{end}}
+  <p class="home-actions">
+    <a class="home-primary" href="/posts/docs/">{{t "ui.readDocs"}}</a>
+    <a href="/posts/">{{t "ui.browsePosts"}}</a>
+  </p>
+</section>
+{{if .Nav}}
+<div class="home-cards">
+  {{range .Nav}}
+  <a class="home-card" href="{{if .URL}}{{.URL}}{{else if .Children}}{{(index .Children 0).URL}}{{end}}">
+    <strong>{{.Title}}</strong>
+    {{if .Children}}<span>{{(index .Children 0).Title}}</span>{{end}}
+  </a>
+  {{end}}
+</div>
+{{end}}
+<article class="home-doc content">{{.HomeDoc.Content}}</article>
+<h2 class="home-latest">{{t "ui.latest"}}</h2>
+{{template "postlist" .}}
+{{template "pagination" .}}
+{{else}}
 {{if .Title}}
 <h1>{{.Title}}</h1>
 {{else}}
@@ -9,4 +33,5 @@
 {{end}}
 {{template "postlist" .}}
 {{template "pagination" .}}
+{{end}}
 {{template "footer" .}}

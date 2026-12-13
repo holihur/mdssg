@@ -7,7 +7,7 @@ import (
 
 func TestUnsupportedIsEscaped(t *testing.T) {
 	got := Render(`<script>alert("x")</script>`, "text")
-	if got != `&lt;script&gt;alert("x")&lt;/script&gt;` {
+	if got != `&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;` {
 		t.Errorf("got %q", got)
 	}
 	if Supported("text") {
@@ -23,7 +23,7 @@ func TestGo(t *testing.T) {
 	for _, want := range []string{
 		`<span class="tok-keyword">func</span>`,
 		`<span class="tok-function">main</span>`,
-		`<span class="tok-string">"hi"</span>`,
+		`<span class="tok-string">&quot;hi&quot;</span>`,
 		`<span class="tok-comment">// c</span>`,
 	} {
 		if !strings.Contains(out, want) {
@@ -64,8 +64,8 @@ func TestPython(t *testing.T) {
 func TestJSON(t *testing.T) {
 	out := Render(`{"name": "site", "count": 2, "ok": true}`, "json")
 	for _, want := range []string{
-		`<span class="tok-property">"name"</span>`,
-		`<span class="tok-string">"site"</span>`,
+		`<span class="tok-property">&quot;name&quot;</span>`,
+		`<span class="tok-string">&quot;site&quot;</span>`,
 		`<span class="tok-number">2</span>`,
 		`<span class="tok-literal">true</span>`,
 	} {
@@ -94,7 +94,7 @@ func TestHTML(t *testing.T) {
 	for _, want := range []string{
 		`<span class="tok-tag">div</span>`,
 		`<span class="tok-attr">class</span>`,
-		`<span class="tok-string">"box"</span>`,
+		`<span class="tok-string">&quot;box&quot;</span>`,
 		`<span class="tok-keyword">const</span>`,
 	} {
 		if !strings.Contains(out, want) {
@@ -136,7 +136,7 @@ func TestYAML(t *testing.T) {
 	out := Render("name: \"site\"\n# comment\nenabled: true\n", "yaml")
 	for _, want := range []string{
 		`<span class="tok-property">name</span>`,
-		`<span class="tok-string">"site"</span>`,
+		`<span class="tok-string">&quot;site&quot;</span>`,
 		`<span class="tok-comment"># comment</span>`,
 		`<span class="tok-literal">true</span>`,
 	} {
@@ -151,7 +151,7 @@ func TestTOML(t *testing.T) {
 	for _, want := range []string{
 		`<span class="tok-tag">[site]</span>`,
 		`<span class="tok-property">title </span>`,
-		`<span class="tok-string">"x"</span>`,
+		`<span class="tok-string">&quot;x&quot;</span>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("toml output missing %s\n%s", want, out)
@@ -208,5 +208,106 @@ func TestSpans(t *testing.T) {
 	plain := Spans("<x>", "unknown")
 	if len(plain) != 1 || plain[0].Class != "" || plain[0].Text != "<x>" {
 		t.Errorf("unknown language spans = %+v", plain)
+	}
+}
+
+func TestDockerfile(t *testing.T) {
+	code := `# syntax=docker/dockerfile:1
+FROM golang:1.27 AS build
+ARG VERSION=dev
+RUN echo $VERSION
+RUN go build -ldflags "-X main.version=$VERSION" -o /out/app .
+COPY --from=build /out/app /app
+CMD ["/app"]
+`
+	out := Render(code, "dockerfile")
+	for _, want := range []string{
+		`<span class="tok-comment"># syntax=docker/dockerfile:1</span>`,
+		`<span class="tok-keyword">FROM</span>`,
+		`<span class="tok-keyword">AS</span>`,
+		`<span class="tok-property">VERSION</span>`,
+		`<span class="tok-variable">$VERSION</span>`,
+		`<span class="tok-attr">--from=build</span>`,
+		`<span class="tok-punct">[</span>`,
+		`<span class="tok-string">&quot;/app&quot;</span>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dockerfile output missing %s\n%s", want, out)
+		}
+	}
+	for _, alias := range []string{"docker", "containerfile", "Dockerfile"} {
+		if !Supported(alias) {
+			t.Errorf("%s should be supported", alias)
+		}
+	}
+}
+
+func TestWAT(t *testing.T) {
+	code := `(module
+  ;; log
+  (import "env" "log" (func $log (param i32)))
+  (; outer (; nested ;) ;)
+  (func $add (param $a i32) (param $b i32) (result i32)
+    local.get $a
+    i32.const 0x10
+    i32.add)
+  (export "add" (func $add))
+)`
+	out := Render(code, "wat")
+	for _, want := range []string{
+		`<span class="tok-keyword">module</span>`,
+		`<span class="tok-comment">;; log</span>`,
+		`<span class="tok-string">&quot;env&quot;</span>`,
+		`<span class="tok-variable">$log</span>`,
+		`<span class="tok-type">i32</span>`,
+		`<span class="tok-builtin">local.get</span>`,
+		`<span class="tok-builtin">i32.add</span>`,
+		`<span class="tok-number">0x10</span>`,
+		`<span class="tok-comment">(; outer (; nested ;) ;)</span>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("wat output missing %s\n%s", want, out)
+		}
+	}
+	for _, alias := range []string{"wast", "webassembly"} {
+		if !Supported(alias) {
+			t.Errorf("%s should be supported", alias)
+		}
+	}
+}
+
+func TestWIT(t *testing.T) {
+	code := `package example:adder;
+
+// interface comment
+interface math {
+  type point = record { x: u32, y: u32 }
+  add: func(a: u32, b: u32) -> u32;
+}
+
+world adder {
+  import wasi:clocks/wall-clock@0.2.0;
+  export math;
+}`
+	out := Render(code, "wit")
+	for _, want := range []string{
+		`<span class="tok-keyword">package</span>`,
+		`<span class="tok-type">example:adder</span>`,
+		`<span class="tok-comment">// interface comment</span>`,
+		`<span class="tok-keyword">interface</span>`,
+		`<span class="tok-function">add</span>`,
+		`<span class="tok-keyword">func</span>`,
+		`<span class="tok-type">u32</span>`,
+		`<span class="tok-keyword">record</span>`,
+		`<span class="tok-property">x</span>`,
+		`<span class="tok-operator">-&gt;</span>`,
+		`<span class="tok-meta">@0.2.0</span>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("wit output missing %s\n%s", want, out)
+		}
+	}
+	if !Supported("wit") {
+		t.Error("wit should be supported")
 	}
 }

@@ -64,7 +64,7 @@ func TestRender(t *testing.T) {
 		{
 			name: "fenced code",
 			in:   "```go\nfmt.Println(\"hi\")\n```\n",
-			want: "<pre><code class=\"language-go\">fmt.<span class=\"tok-function\">Println</span><span class=\"tok-punct\">(</span><span class=\"tok-string\">\"hi\"</span><span class=\"tok-punct\">)</span>\n</code></pre>\n",
+			want: "<pre><code class=\"language-go\">fmt.<span class=\"tok-function\">Println</span><span class=\"tok-punct\">(</span><span class=\"tok-string\">&quot;hi&quot;</span><span class=\"tok-punct\">)</span>\n</code></pre>\n",
 		},
 		{
 			name: "indented code",
@@ -84,12 +84,12 @@ func TestRender(t *testing.T) {
 		{
 			name: "nested list",
 			in:   "- a\n  - b\n",
-			want: "<ul>\n<li>a<ul>\n<li>b</li>\n</ul>\n</li>\n</ul>\n",
+			want: "<ul>\n<li>a\n<ul>\n<li>b</li>\n</ul>\n</li>\n</ul>\n",
 		},
 		{
 			name: "loose list",
 			in:   "- a\n\n- b\n",
-			want: "<ul>\n<li><p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n",
+			want: "<ul>\n<li>\n<p>a</p>\n</li>\n<li>\n<p>b</p>\n</li>\n</ul>\n",
 		},
 		{
 			name: "task list",

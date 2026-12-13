@@ -2,6 +2,9 @@ package pdf
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"regexp"
 	"strconv"
@@ -239,4 +242,61 @@ func TestPDFNestedBookmarks(t *testing.T) {
 		t.Error("PDF outline is not nested/counted")
 	}
 	validateXref(t, data)
+}
+
+func TestRenderMediaImage(t *testing.T) {
+	font := findTestFont(t, false)
+	exporter, err := NewExporter(font, Options{Site: "Mdssg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for y := 0; y < 4; y++ {
+		for x := 0; x < 4; x++ {
+			img.Set(x, y, color.RGBA{R: 20, G: 120, B: 220, A: 255})
+		}
+	}
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, img); err != nil {
+		t.Fatal(err)
+	}
+	doc := &markdown.Node{
+		Kind: markdown.Document,
+		Children: []*markdown.Node{
+			{Kind: markdown.Heading, Level: 1, Children: []*markdown.Node{{Kind: markdown.Text, Literal: "Media"}}},
+			{Kind: markdown.Media, Format: "png", Data: pngData.Bytes(), Alt: "test image", Width: 120},
+		},
+	}
+	data, err := exporter.Render(doc, "Media", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"/Subtype /Image",
+		"/XObject <<",
+		"/Im1",
+		"/ColorSpace /DeviceRGB",
+	} {
+		if !bytes.Contains(data, []byte(want)) {
+			t.Errorf("PDF missing %q", want)
+		}
+	}
+	validateXref(t, data)
+}
+
+func TestRenderMediaSVGRejected(t *testing.T) {
+	font := findTestFont(t, false)
+	exporter, err := NewExporter(font, Options{Site: "Mdssg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &markdown.Node{
+		Kind: markdown.Document,
+		Children: []*markdown.Node{
+			{Kind: markdown.Media, Format: "svg", Data: []byte("<svg></svg>")},
+		},
+	}
+	if _, err := exporter.Render(doc, "SVG", ""); err == nil || !strings.Contains(err.Error(), "cannot be embedded") {
+		t.Fatalf("expected SVG rejection, got %v", err)
+	}
 }

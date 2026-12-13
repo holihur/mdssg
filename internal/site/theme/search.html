@@ -1,0 +1,185 @@
+{{template "header" .}}
+<section class="search-page"
+  data-hint="{{t "ui.searchHint"}}"
+  data-empty="{{t "ui.searchEmpty"}}"
+  data-section="{{t "ui.docsHome"}}"
+  data-shortcut="{{t "ui.searchShortcut"}}">
+  <h1>{{t "ui.searchTitle"}}</h1>
+  <form class="search-form" role="search" action="/search/" method="get">
+    <input id="search-input" type="search" name="q" autocomplete="off" spellcheck="false"
+      aria-label="{{t "ui.searchTitle"}}" placeholder="{{t "ui.searchPlaceholder"}}">
+    <button type="submit">{{t "ui.searchButton"}}</button>
+  </form>
+  <p class="search-hint">{{t "ui.searchHint"}} · {{t "ui.searchShortcut"}}</p>
+  <noscript><p class="search-hint">{{t "ui.searchNoJS"}} <a href="/posts/">{{t "ui.browsePosts"}}</a></p></noscript>
+  <div id="search-results" class="search-results" aria-live="polite"></div>
+</section>
+<script>
+(function () {
+  var root = document.querySelector(".search-page");
+  if (!root) return;
+  var input = document.getElementById("search-input");
+  var results = document.getElementById("search-results");
+  var hint = root.dataset.hint || "";
+  var emptyFormat = root.dataset.empty || "No results for %s";
+  var sectionLabel = root.dataset.section || "Docs";
+  var initial = new URLSearchParams(location.search).get("q") || "";
+  input.value = initial;
+  var pages = null;
+  var loading = null;
+
+  function normalize(s) {
+    return (s || "").toLocaleLowerCase().normalize("NFKC");
+  }
+
+  function terms(query) {
+    var seen = {};
+    return normalize(query).split(/\s+/).filter(function (t) {
+      if (!t || seen[t]) return false;
+      seen[t] = true;
+      return true;
+    });
+  }
+
+  function load() {
+    if (pages) return Promise.resolve(pages);
+    if (!loading) {
+      loading = fetch("/search.json", { credentials: "same-origin", cache: "no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) { pages = data.pages || []; return pages; });
+    }
+    return loading;
+  }
+
+  function highlight(text, list) {
+    var fragment = document.createDocumentFragment();
+    if (!list.length) { fragment.appendChild(document.createTextNode(text)); return fragment; }
+    var pattern = new RegExp("(" + list.map(function (t) {
+      return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }).join("|") + ")", "gi");
+    var last = 0, match;
+    while ((match = pattern.exec(text)) !== null) {
+      if (match.index > last) fragment.appendChild(document.createTextNode(text.slice(last, match.index)));
+      var mark = document.createElement("mark");
+      mark.textContent = match[0];
+      fragment.appendChild(mark);
+      last = match.index + match[0].length;
+      if (match[0].length === 0) pattern.lastIndex++;
+    }
+    if (last < text.length) fragment.appendChild(document.createTextNode(text.slice(last)));
+    return fragment;
+  }
+
+  function snippet(text, list) {
+    var lower = normalize(text);
+    var at = -1;
+    list.forEach(function (t) {
+      var i = lower.indexOf(t);
+      if (i >= 0 && (at < 0 || i < at)) at = i;
+    });
+    if (at < 0) at = 0;
+    var start = Math.max(0, at - 70);
+    var end = Math.min(text.length, at + 130);
+    var out = text.slice(start, end).replace(/\s+/g, " ").trim();
+    return (start > 0 ? "…" : "") + out + (end < text.length ? "…" : "");
+  }
+
+  function score(doc, list) {
+    var title = normalize(doc.title);
+    var headings = (doc.headings || []).map(function (h) { return normalize(h.text); }).join(" ");
+    var section = normalize(doc.section);
+    var description = normalize(doc.description);
+    var text = normalize(doc.text);
+    var total = 0;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (title.indexOf(t) >= 0) total += 14;
+      if (headings.indexOf(t) >= 0) total += 7;
+      if (section.indexOf(t) >= 0) total += 4;
+      if (description.indexOf(t) >= 0) total += 3;
+      if (text.indexOf(t) >= 0) total += 1;
+      if (total === 0) return 0;
+    }
+    return total;
+  }
+
+  function resultItem(href, title, section, snippetText, list) {
+    var a = document.createElement("a");
+    a.className = "search-result";
+    a.href = href;
+    if (section) {
+      var s = document.createElement("span");
+      s.className = "search-result-section";
+      s.textContent = section;
+      a.appendChild(s);
+    }
+    var strong = document.createElement("strong");
+    strong.appendChild(highlight(title, list));
+    a.appendChild(strong);
+    if (snippetText) {
+      var p = document.createElement("span");
+      p.className = "search-result-snippet";
+      p.appendChild(highlight(snippetText, list));
+      a.appendChild(p);
+    }
+    return a;
+  }
+
+  function render(query) {
+    var list = terms(query);
+    results.textContent = "";
+    if (!list.length) {
+      var p = document.createElement("p");
+      p.className = "search-hint";
+      p.textContent = hint;
+      results.appendChild(p);
+      return;
+    }
+    load().then(function (docs) {
+      var found = [];
+      docs.forEach(function (doc) {
+        var base = score(doc, list);
+        if (base > 0) {
+          found.push({ score: base, node: resultItem(doc.url, doc.title, doc.section || sectionLabel, snippet(doc.text || doc.description || "", list), list) });
+        }
+        (doc.headings || []).forEach(function (h) {
+          var headingText = normalize(h.text);
+          var hs = 0;
+          list.forEach(function (t) { if (headingText.indexOf(t) >= 0) hs += 10; });
+          if (hs > 0) {
+            found.push({ score: hs, node: resultItem(doc.url + "#" + h.id, doc.title + " › " + h.text, doc.section || sectionLabel, "", list) });
+          }
+        });
+      });
+      found.sort(function (a, b) { return b.score - a.score; });
+      if (!found.length) {
+        var empty = document.createElement("p");
+        empty.className = "search-empty";
+        empty.textContent = emptyFormat.replace("%s", query);
+        results.appendChild(empty);
+        return;
+      }
+      found.slice(0, 30).forEach(function (item) { results.appendChild(item.node); });
+    }).catch(function () {
+      var failed = document.createElement("p");
+      failed.className = "search-empty";
+      failed.textContent = emptyFormat.replace("%s", query);
+      results.appendChild(failed);
+    });
+  }
+
+  var timer = null;
+  input.addEventListener("input", function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var q = input.value.trim();
+      render(q);
+      var url = new URL(location.href);
+      if (q) url.searchParams.set("q", q); else url.searchParams.delete("q");
+      history.replaceState(null, "", url);
+    }, 120);
+  });
+  if (initial) render(initial);
+})();
+</script>
+{{template "footer" .}}

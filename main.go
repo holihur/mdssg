@@ -25,6 +25,8 @@ func main() {
 		err = cmdBuild(os.Args[2:])
 	case "serve":
 		err = cmdServe(os.Args[2:])
+	case "watch":
+		err = cmdWatch(os.Args[2:])
 	case "new":
 		err = cmdNew(os.Args[2:])
 	case "init":
@@ -53,6 +55,7 @@ Usage:
 Commands:
   build     Render content into the output directory
   serve     Build, serve and rebuild on changes (live reload)
+  watch     Build and rebuild on changes without serving
   new       Create a new draft post
   init      Scaffold a new site in the current directory
   version   Print the version
@@ -67,12 +70,19 @@ Build flags:
   -jobs <n>            Parallel page renderers (default: GOMAXPROCS, capped at 8)
   -o <dir>             Override the output directory
 
+Watch flags:
+  -drafts              Include drafts while rebuilding
+  -jobs <n>            Parallel page renderers
+  -o <dir>             Override the output directory
+
 Examples:
   mdssg init
   mdssg new "Hello from Go"
   mdssg build -drafts
   mdssg build -incremental
   mdssg serve -addr localhost:8080
+	mdssg watch
+	mdssg watch -drafts -jobs 2
 `)
 }
 
@@ -125,6 +135,22 @@ func cmdServe(args []string) error {
 	_ = fs.Parse(args)
 
 	return site.Serve(*config, site.ServeOptions{Addr: *addr, Drafts: *drafts})
+}
+
+func cmdWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	config := fs.String("config", "site.json", "site configuration file")
+	fs.StringVar(config, "c", "site.json", "alias for -config")
+	drafts := fs.Bool("drafts", false, "include draft posts")
+	jobs := fs.Int("jobs", 0, "parallel page renderers (0 = GOMAXPROCS, capped at 8)")
+	out := fs.String("o", "", "override the output directory")
+	_ = fs.Parse(args)
+
+	return site.Watch(*config, site.WatchOptions{
+		Drafts:    *drafts,
+		Jobs:      *jobs,
+		OutputDir: *out,
+	})
 }
 
 func cmdNew(args []string) error {

@@ -2,6 +2,47 @@
 
 Mdssg 的所有重要变更都记录在这里。
 
+## Unreleased
+
+### Added
+
+- 构建时 IO 插件：在 `site.json` 注册外部命令，把 fenced code block 内容经 stdin/参数传入，将 PNG/JPEG/SVG/文本结果嵌入 HTML 和 PDF
+- PDF 支持嵌入 PNG/JPEG 图片；插件输出带超时、大小限制、格式校验与 `.mdssg/plugins/` 磁盘缓存
+- 新增[插件文档](/posts/docs/plugins/)，包含字段、安全边界、缓存与后续改进
+- 左侧目录树按栏目收窄：文档、示例、琥珀书、项目互不混排；侧栏标题显示当前栏目，顶层单篇文章保留完整树
+- 上一篇/下一篇同样按栏目收窄，不再跨栏目跳转
+- 桌面端侧栏折叠分组默认隐藏 `→`，悬停/聚焦才显示；展开分组保留 `↓`
+- Mermaid 去掉右下角放大按钮，改为直接点击图表放大
+- 主题系统：新增 `theme` / `themesDir` 命名主题，支持只覆盖部分模板和静态资源，缺失部分回退内嵌默认主题
+- 可选 `theme.json`：主题名称、版本、作者、描述和自定义 config，通过 `.Site.Theme` 暴露给模板
+- 静态资源按“内嵌 → 主题 → 项目 static”分层覆盖；`themeDir` 继续支持
+- 新增《Go：工程与运行时》18 章，与 Rust 系列同级；项目改为健康检查 CLI、HTTP 服务、反向代理和单二进制部署
+- 新增《翻车集》与标本《goroutine 很便宜，直到它不是》《Rust 不会死锁》：50,000 个 goroutine 停在 chansend；Rust 两个 Arc<Mutex> 相反加锁顺序死锁，均附真实输出、修复对照和回归测试
+- 新增《改观｜判断版本史》与第一篇《我曾以为“零依赖”是最高原则》、第二篇《静态站点生成的不是网页，是内容的多个投影》：用旧我/触发/证据/新我/代价/仍然不确定的 diff 记录判断变化
+- 新增《C：机器契约》14 章与《C++：抽象成本》16 章目录，并生成全部 14 + 16 章
+- 新增《ASM：机器指令》10 章：x86-64 寄存器、ABI、系统调用、C 到汇编、调试和内联汇编
+- 新增《项目管理：约束与交付》12 章：目标、范围、估算、计划、风险、执行、验收、责任、变更、事故、AI 交付与延期案例
+- 新增《TCP/IP：协议与网络》12 章：封装、IP/路由、TCP 状态机、重传、拥塞、socket、抓包、排障与性能
+- 新增《iptables：规则、连接与 NAT》专题：表/链、包路径、NAT、conntrack、Docker、排障与 nftables 替代
+- 新增《MQTT：消息与连接》10 章：发布/订阅、QoS、主题、retained/LWT、会话持久化、安全、重连、运维与排障
+- 新增《I/O 多路复用》8 章：select、poll、epoll、kqueue、Linux AIO、io_uring 与选型压测
+- 新增《eBPF：内核可编程边界》10 章：验证器、hook、map、BTF/CO-RE、bpftrace、XDP/TC、安全和 TCP 追踪项目
+- 新增《WebAssembly：模块、内存与边界》10 章：模块、线性内存、JS 边界、WAT、WASI、组件模型、安全与双端项目
+- Markdown 兼容性提升到 CommonMark 0.31.2 的 **100%**（652/652 官方示例）：补全多行链接引用定义、惰性引用块、HTML block 类型、空链接、实体/URL 转义、列表缩进与嵌套、Tab 展开和引用链接边界，并加入 conformance test
+
+- 翻车集新增《弱网下的 MQTT QoS 2》：订阅者已收到消息，发布者因 PUBCOMP 丢失超时；附定向丢帧代理和实测日志
+- 新增《Python：工程与自动化》12 章：工具链、类型、对象、迭代器、异常、打包、测试、GIL、asyncio、性能、自动化和 AI 工程
+- 新增《AI 时代的软件工程：验收成为瓶颈》：生成成本坍塌、规格、测试来源、diff 审查、供应链、责任和生产质量
+- 新增 [容器实现与原理](/posts/amber-book/containers/) 文档：镜像层、namespace/cgroup、runc/containerd、overlay、网络、Dockerfile 与安全边界
+- 阅读书签：自动记录每篇文章的滚动位置，回到页面时显示「书签 · N%」，点击回到上次位置；右上角不再有页签栏
+- 新增构建钩子：`hooks.pre` / `hooks.post` / `hooks.timeout`，在构建前后执行可信 shell 命令，工作目录为站点根目录，注入 `MDSSG_PHASE`、`MDSSG_SITE_DIR`、`MDSSG_OUTPUT_DIR`、`MDSSG_CONFIG`；失败或超时中止构建
+
+- 新增《系统调用：能力与边界》11 章：进程、文件、内存、网络、epoll、时间、信号、IPC、身份安全和直接调用边界
+- 新增 Linux x86-64 全部 373 个 syscall 编号索引，按类别给出短描述、边界与替代方向
+- 去掉“修习录/卷一/关卡/通关/战利品”等系列叙事，改成直接标题与问题/证据/结论/边界结构
+- 语法高亮新增 Dockerfile / Containerfile：指令、`AS`、构建参数、`--flag`、变量、字符串和注释
+- 主题系统：`theme` / `themesDir` 命名主题、可选 `theme.json`、部分模板/静态资源回退
+
 ## 0.1.0 - 2026-12-08
 
 ### Added
@@ -25,6 +66,15 @@ Mdssg 的所有重要变更都记录在这里。
 - 移动端适配：`viewport-fit=cover` 与 safe-area 内边距、约 44px 触控目标、窄屏精简 Home、目录树/TOC 限高滚动、16px 正文、Mermaid 宽图最小宽度、theme-color 跟随主题
 - 移动端修复：网格子项设置 `min-width: 0`，长代码块和宽表格不再把整页撑出横向滚动
 - 文章操作：Download PDF 与 Raw Markdown 折叠进 Export 菜单，点击外部或按 Esc 关闭
+- 全站搜索：构建期 `search.json` + `/search/` 页面，支持标题/小节/正文检索、`Cmd/Ctrl+K` 与 `/` 快捷键
+- 文档体验：文档优先首页、面包屑、按 `side.md` 顺序的上一篇/下一篇、TOC 滚动高亮、阅读进度和回到顶部
+- 移动导航：吸顶「目录 / 本页」按钮 + 底部抽屉，替代首屏两张目录卡片
+- 界面本地化：按 `language` 切换中英文 UI 文案，覆盖导航、目录、分页、搜索、反馈和 aria-label
+- 侧栏分组可折叠，当前分组自动展开；代码块增加语言标签和独立工具条
+- 文章页增加「这页有帮助吗」本地反馈；404 页面提供站内搜索入口
+- 琥珀书栏目：`content/amber-book/` 的 Rust：所有权与代价系列（基础 12 章 + 原理 7 章 + 项目 5 章 + 质量 5 章 + AI 协作附录，含可运行示例与手写 JSON 解析器），并加入《AI 时代，为什么有些东西仍然需要十个月》长文
+- 新增 `mdssg watch`：只监听并重建，不启动 HTTP 服务，支持 `-drafts`、`-jobs`、`-o`
+- 图表放大：点击 Mermaid 图或右上角按钮打开全屏灯箱，Esc/遮罩关闭
 - 页脚优化：版权与明暗切换在手机上保持单行，窄屏隐藏「Built with」说明
 - 页头/页脚 Markdown：根目录 `header.md` / `footer.md` 渲染后插入全站页面
 - `/changelog/` 栏目：读取 `CHANGELOG.md` 生成页面并加入导航与 sitemap

@@ -47,7 +47,7 @@ func newPDFExporter(cfg *Config) (*pdf.Exporter, bool, error) {
 }
 
 func pdfFingerprint(cfg *Config, exporter *pdf.Exporter) string {
-	parts := []string{"pdf", cacheVersionString(), cfg.Title, cfg.Author}
+	parts := []string{"pdf", cacheVersionString(), pluginFingerprint(cfg), cfg.Title, cfg.Author}
 	for _, path := range exporter.FontPaths() {
 		parts = append(parts, path)
 		if info, err := os.Stat(path); err == nil {
@@ -64,7 +64,13 @@ func (b *builder) exportPDFs(exporter *pdf.Exporter, posts []*Post, changelog *P
 	export := func(post *Post, rel string) error {
 		key := hashStrings(base, post.Title, post.Description, post.Markdown)
 		generated, err := b.assetWith(rel, key, func() ([]byte, error) {
-			doc := markdown.Parse(post.Markdown)
+			doc := post.doc
+			if doc == nil {
+				doc = markdown.Parse(post.Markdown)
+				if err := resolvePlugins(b.cfg, doc); err != nil {
+					return nil, err
+				}
+			}
 			return exporter.Render(doc, post.Title, post.Description)
 		})
 		if err != nil {

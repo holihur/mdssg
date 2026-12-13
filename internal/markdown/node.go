@@ -23,6 +23,7 @@ const (
 	Heading
 	ThematicBreak
 	CodeBlock
+	Media
 	HTMLBlock
 	BlockQuote
 	List
@@ -62,6 +63,14 @@ type Node struct {
 	// Dest and Title are used by links and images.
 	Dest  string
 	Title string
+
+	// Media nodes are written by the site's build-time plugins. Data holds
+	// the raw PNG/JPEG/SVG bytes; Literal holds UTF-8 text for format "text".
+	// Format is "png", "jpeg", "svg" or "text".
+	Data   []byte
+	Format string
+	Alt    string
+	Width  int
 
 	// Ordered and Start describe lists; Start is the first item number.
 	Ordered bool

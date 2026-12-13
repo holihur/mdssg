@@ -18,7 +18,7 @@ flowchart TD
 ```
 ````
 
-渲染结果：
+渲染结果（点击图表可放大）：
 
 ```mermaid
 flowchart TD

@@ -15,18 +15,21 @@
 <script>(function(){var d=document.documentElement;d.classList.add("js");try{var t=localStorage.getItem("mdssg-theme");if(t==="light"||t==="dark")d.dataset.theme=t}catch(e){}})();</script>
 <link rel="stylesheet" href="/static/style.css{{if .Site.AssetVersion}}?v={{.Site.AssetVersion}}{{end}}">
 </head>
-<body>
+<body data-copy-label="{{t "ui.copy"}}" data-copied-label="{{t "ui.copied"}}" data-failed-label="{{t "ui.failed"}}" data-copy-aria="{{t "ui.copyCode"}}" data-code-label="{{t "ui.code"}}" data-zoom-label="{{t "ui.zoomDiagram"}}" data-diagram-label="{{t "ui.diagram"}}" data-close-label="{{t "ui.close"}}">
+<a class="skip-link" href="#main">{{t "nav.skip"}}</a>
 <header class="site-header">
-  <a class="brand" href="/">{{.Site.Title}}</a>
-  <nav aria-label="Main">
-    <a class="nav-home" href="/">Home</a>
-    <a href="/posts/">Posts</a>
-    {{if .Site.HasChangelog}}<a href="/changelog/">Changelog</a>{{end}}
-    <a href="/archive/">Archive</a>
-    <a href="/tags/">Tags</a>
+  <a class="brand" href="/" aria-label="{{.Site.Title}}">{{.Site.Title}}</a>
+  <nav aria-label="{{t "nav.main"}}">
+    <a class="nav-home" href="/">{{t "nav.home"}}</a>
+    {{if .Site.HasDocs}}<a class="nav-docs" href="/posts/docs/">{{t "nav.docs"}}</a>{{end}}
+    <a href="/posts/">{{t "nav.posts"}}</a>
+    {{if .Site.HasChangelog}}<a href="/changelog/">{{t "nav.changelog"}}</a>{{end}}
+    <a href="/archive/">{{t "nav.archive"}}</a>
+    <a href="/tags/">{{t "nav.tags"}}</a>
+    {{if .Site.HasSearch}}<a class="nav-search" href="/search/">{{t "nav.search"}}</a>{{end}}
   </nav>
 </header>
-<main class="container{{if .BodyClass}} {{.BodyClass}}{{end}}">
+<main id="main" class="container{{if .BodyClass}} {{.BodyClass}}{{end}}">
 {{if .Site.Header}}<div class="site-header-content">{{.Site.Header}}</div>{{end}}
 {{end}}
 
@@ -34,11 +37,11 @@
 {{if .Site.Footer}}<div class="site-footer-content">{{.Site.Footer}}</div>{{end}}
 </main>
 <footer class="site-footer">
-  <p class="footer-credit">{{if .Site.Author}}<span class="credit-author">© {{.Year}} {{.Site.Author}}</span><span class="credit-sep"> · </span>{{end}}<span class="credit-built">Built with <span class="mono">Mdssg</span></span></p>
-  <div class="theme-switch" role="group" aria-label="Color theme">
-    <button type="button" data-theme-value="auto" aria-pressed="true">Auto</button>
-    <button type="button" data-theme-value="light" aria-pressed="false">Light</button>
-    <button type="button" data-theme-value="dark" aria-pressed="false">Dark</button>
+  <p class="footer-credit">{{if .Site.Author}}<span class="credit-author">© {{.Year}} {{.Site.Author}}</span><span class="credit-sep"> · </span>{{end}}<span class="credit-built">{{t "ui.builtWith"}} <span class="mono">Mdssg</span></span></p>
+  <div class="theme-switch" role="group" aria-label="{{t "nav.colorTheme"}}">
+    <button type="button" data-theme-value="auto" aria-pressed="true">{{t "ui.auto"}}</button>
+    <button type="button" data-theme-value="light" aria-pressed="false">{{t "ui.light"}}</button>
+    <button type="button" data-theme-value="dark" aria-pressed="false">{{t "ui.dark"}}</button>
   </div>
 </footer>
 <script>
@@ -82,28 +85,43 @@
     var wrapper = document.createElement("div");
     wrapper.className = "code-block";
     pre.parentNode.insertBefore(wrapper, pre);
-    wrapper.appendChild(pre);
+
+    var lang = "";
+    var code = pre.querySelector("code");
+    if (code && code.className) {
+      var match = /(?:^|\s)language-([\w-]+)/.exec(code.className);
+      if (match) lang = match[1];
+    }
+
+    var head = document.createElement("div");
+    head.className = "code-head";
+    var label = document.createElement("span");
+    label.className = "code-lang";
+    label.textContent = lang || document.body.dataset.codeLabel || "Code";
+    head.appendChild(label);
 
     var button = document.createElement("button");
     button.type = "button";
     button.className = "copy-code";
-    button.textContent = "Copy";
-    button.setAttribute("aria-label", "Copy code to clipboard");
-    wrapper.appendChild(button);
+    button.textContent = document.body.dataset.copyLabel || "Copy";
+    button.setAttribute("aria-label", document.body.dataset.copyAria || "Copy code to clipboard");
+    head.appendChild(button);
+    wrapper.appendChild(head);
+    wrapper.appendChild(pre);
 
     var timer = null;
     button.addEventListener("click", function () {
       var code = pre.querySelector("code");
       var text = (code || pre).textContent.replace(/\n$/, "");
       copyText(text).then(function () {
-        button.textContent = "Copied";
+        button.textContent = document.body.dataset.copiedLabel || "Copied";
         button.classList.add("copied");
       }, function () {
-        button.textContent = "Failed";
+        button.textContent = document.body.dataset.failedLabel || "Failed";
       }).then(function () {
         clearTimeout(timer);
         timer = setTimeout(function () {
-          button.textContent = "Copy";
+          button.textContent = document.body.dataset.copyLabel || "Copy";
           button.classList.remove("copied");
         }, 1600);
       });
@@ -282,6 +300,408 @@
   }
 })();
 </script>
+<script>
+(function () {
+  var sheet = document.getElementById("mobile-nav");
+  if (!sheet) return;
+  var triggers = document.querySelectorAll("[data-mobile-open]");
+  var tabs = sheet.querySelectorAll("[data-mobile-tab]");
+  var panels = sheet.querySelectorAll("[data-mobile-panel]");
+  var lastFocus = null;
+
+  function select(name) {
+    Array.prototype.forEach.call(tabs, function (tab) {
+      tab.setAttribute("aria-selected", tab.getAttribute("data-mobile-tab") === name ? "true" : "false");
+    });
+    Array.prototype.forEach.call(panels, function (panel) {
+      panel.hidden = panel.getAttribute("data-mobile-panel") !== name;
+    });
+  }
+
+  function open(name) {
+    lastFocus = document.activeElement;
+    sheet.hidden = false;
+    document.body.classList.add("mobile-nav-open");
+    select(name || (tabs[0] && tabs[0].getAttribute("data-mobile-tab")));
+    requestAnimationFrame(function () {
+      sheet.classList.add("open");
+      var target = sheet.querySelector('[data-mobile-tab][aria-selected="true"]') || sheet.querySelector("button");
+      if (target) target.focus();
+    });
+  }
+
+  function close() {
+    if (sheet.hidden) return;
+    sheet.classList.remove("open");
+    document.body.classList.remove("mobile-nav-open");
+    setTimeout(function () { sheet.hidden = true; }, 180);
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  Array.prototype.forEach.call(triggers, function (btn) {
+    btn.addEventListener("click", function () { open(btn.getAttribute("data-mobile-open")); });
+  });
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-mobile-close]"), function (el) {
+    el.addEventListener("click", close);
+  });
+  Array.prototype.forEach.call(tabs, function (tab) {
+    tab.addEventListener("click", function () { select(tab.getAttribute("data-mobile-tab")); });
+  });
+  Array.prototype.forEach.call(sheet.querySelectorAll("a"), function (a) {
+    a.addEventListener("click", close);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (sheet.hidden) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    var focusable = Array.prototype.filter.call(
+      sheet.querySelectorAll('a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])'),
+      function (el) { return el.getClientRects().length > 0; }
+    );
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+})();
+</script>
+<script>
+(function () {
+  var progress = document.querySelector(".reading-progress span");
+  var toTop = document.querySelector(".back-to-top");
+  var headings = document.querySelectorAll(".content h2[id], .content h3[id]");
+  var links = document.querySelectorAll('.toc-list a[href^="#"]');
+
+  function update() {
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    if (progress) {
+      progress.style.width = (max > 0 ? Math.min(100, Math.max(0, window.scrollY / max * 100)) : 0) + "%";
+    }
+    if (toTop) {
+      var nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
+      toTop.hidden = window.scrollY < 600 || nearBottom;
+    }
+  }
+
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  update();
+
+  if (toTop) {
+    toTop.addEventListener("click", function () {
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    });
+  }
+
+  function syncActive() {
+    if (!headings.length || !links.length) return;
+    var current = headings[0].id;
+    for (var i = 0; i < headings.length; i++) {
+      if (headings[i].getBoundingClientRect().top <= 140) current = headings[i].id;
+      else break;
+    }
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    if (max > 0 && window.scrollY >= max - 2) current = headings[headings.length - 1].id;
+    Array.prototype.forEach.call(links, function (a) {
+      var href = a.getAttribute("href") || "";
+      try { href = decodeURIComponent(href); } catch (e) {}
+      a.classList.toggle("active", href === "#" + current);
+    });
+  }
+
+  var baseUpdate = update;
+  update = function () {
+    baseUpdate();
+    syncActive();
+  };
+  window.removeEventListener("scroll", baseUpdate);
+  window.removeEventListener("resize", baseUpdate);
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  window.addEventListener("hashchange", syncActive);
+  update();
+})();
+</script>
+<script>
+(function () {
+  var diagrams = document.querySelectorAll(".mermaid-diagram");
+  if (!diagrams.length) return;
+
+  var box = document.createElement("div");
+  box.className = "diagram-lightbox";
+  box.hidden = true;
+  box.innerHTML =
+    '<div class="diagram-lightbox-backdrop" data-diagram-close></div>' +
+    '<div class="diagram-lightbox-panel" role="dialog" aria-modal="true" aria-label="' + (document.body.dataset.diagramLabel || "Diagram") + '">' +
+    '<button type="button" class="diagram-lightbox-close" data-diagram-close aria-label="' + (document.body.dataset.closeLabel || "Close") + '">×</button>' +
+    '<div class="diagram-lightbox-stage"></div>' +
+    '</div>';
+  document.body.appendChild(box);
+
+  var stage = box.querySelector(".diagram-lightbox-stage");
+  var closeButton = box.querySelector(".diagram-lightbox-close");
+  var lastFocus = null;
+
+  function close() {
+    if (box.hidden) return;
+    box.classList.remove("open");
+    document.body.classList.remove("diagram-open");
+    setTimeout(function () { box.hidden = true; stage.textContent = ""; }, 160);
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  function open(svg) {
+    lastFocus = document.activeElement;
+    stage.textContent = "";
+    var clone = svg.cloneNode(true);
+    clone.removeAttribute("width");
+    clone.removeAttribute("height");
+    stage.appendChild(clone);
+    box.hidden = false;
+    document.body.classList.add("diagram-open");
+    requestAnimationFrame(function () {
+      box.classList.add("open");
+      if (closeButton) closeButton.focus();
+    });
+  }
+
+  function fitDiagram(svg) {
+    var figure = svg.closest(".mermaid-diagram");
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    if (!figure || !vb || !vb.width || !vb.height) return;
+    var available = figure.clientWidth - 24;
+    if (available <= 0) return;
+    var ratio = vb.height / vb.width;
+    if (ratio > 1.6) {
+      // Tall charts become comically large when stretched to the full column;
+      // cap their width while keeping wide charts edge-to-edge.
+      var byHeight = Math.max(280, Math.min(420, window.innerHeight * 0.65 * (vb.width / vb.height)));
+      svg.style.maxWidth = Math.min(available, byHeight) + "px";
+    } else {
+      svg.style.maxWidth = "";
+    }
+  }
+
+  Array.prototype.forEach.call(diagrams, function (figure) {
+    var svg = figure.querySelector("svg");
+    if (!svg) return;
+    var zoomLabel = document.body.dataset.zoomLabel || "Enlarge diagram";
+    svg.style.cursor = "zoom-in";
+    svg.setAttribute("tabindex", "0");
+    svg.setAttribute("aria-label", zoomLabel);
+    svg.setAttribute("aria-haspopup", "dialog");
+    svg.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("a")) return;
+      open(svg);
+    });
+    svg.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        open(svg);
+      }
+    });
+    fitDiagram(svg);
+  });
+
+  var fitTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(function () {
+      Array.prototype.forEach.call(diagrams, function (figure) {
+        var svg = figure.querySelector("svg");
+        if (svg) fitDiagram(svg);
+      });
+    }, 120);
+  });
+
+  Array.prototype.forEach.call(box.querySelectorAll("[data-diagram-close]"), function (el) {
+    el.addEventListener("click", close);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (box.hidden) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      if (closeButton) closeButton.focus();
+    }
+  });
+
+})();
+</script>
+<script>
+(function () {
+  var tables = document.querySelectorAll(".content table");
+  Array.prototype.forEach.call(tables, function (table) {
+    var body = table.tBodies[0];
+    if (!body || body.rows.length < 20) return;
+    table.classList.add("table-large");
+
+    var tools = document.createElement("div");
+    tools.className = "table-tools";
+    var input = document.createElement("input");
+    input.type = "search";
+    input.placeholder = document.documentElement.lang.indexOf("zh") === 0 ? "筛选这张表…" : "Filter this table…";
+    input.setAttribute("aria-label", input.placeholder);
+    var count = document.createElement("span");
+    count.className = "table-count";
+    tools.appendChild(input);
+    tools.appendChild(count);
+    table.parentNode.insertBefore(tools, table);
+
+    var rows = Array.prototype.slice.call(body.rows);
+    function update() {
+      var q = input.value.trim().toLowerCase();
+      var visible = 0;
+      rows.forEach(function (row) {
+        var show = !q || row.textContent.toLowerCase().indexOf(q) !== -1;
+        row.hidden = !show;
+        if (show) visible++;
+      });
+      count.textContent = visible + " / " + rows.length;
+    }
+    input.addEventListener("input", update);
+    update();
+  });
+})();
+</script>
+<script>
+(function () {
+  var article = document.querySelector(".post");
+  var chip = document.querySelector("[data-reading-bookmark]");
+  if (!article || !chip) return;
+
+  var KEY = "mdssg-reading-bookmark-v1";
+  var path = location.pathname;
+  var zh = document.documentElement.lang.indexOf("zh") === 0;
+  var state = {};
+
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") state = parsed;
+    }
+  } catch (e) {}
+
+  function save() {
+    var keys = Object.keys(state);
+    if (keys.length > 100) {
+      keys.sort(function (a, b) {
+        return (state[b].updated || 0) - (state[a].updated || 0);
+      });
+      keys.slice(100).forEach(function (k) { delete state[k]; });
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  var timer = null;
+  function savePosition() {
+    var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    state[path] = {
+      y: window.scrollY || window.pageYOffset || 0,
+      max: max,
+      updated: Date.now()
+    };
+    save();
+  }
+
+  window.addEventListener("scroll", function () {
+    if (timer) return;
+    timer = setTimeout(function () {
+      timer = null;
+      savePosition();
+    }, 250);
+  }, { passive: true });
+  window.addEventListener("pagehide", savePosition);
+  window.addEventListener("beforeunload", savePosition);
+
+  var saved = state[path];
+  if (!saved || saved.y < 200) return;
+
+  var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  if (saved.max && saved.y >= saved.max - 120) return;
+
+  var percent = max > 0 ? Math.min(99, Math.round(saved.y / max * 100)) : 0;
+  chip.textContent = zh ? "书签 · " + percent + "%" : "Bookmark · " + percent + "%";
+  chip.setAttribute("aria-label", zh ? "回到书签位置" : "Return to bookmark");
+  chip.hidden = false;
+
+  chip.addEventListener("click", function () {
+    var target = Math.min(saved.y, Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: target, behavior: reduced ? "auto" : "smooth" });
+    chip.hidden = true;
+  });
+
+  // If the reader starts reading from the top, the prompt has done its job.
+  var startY = window.scrollY || window.pageYOffset || 0;
+  window.addEventListener("scroll", function () {
+    if (Math.abs((window.scrollY || 0) - startY) > 120) chip.hidden = true;
+  }, { passive: true, once: true });
+})();
+</script>
+<script>
+(function () {
+  var feedback = document.querySelector(".doc-feedback");
+  if (!feedback) return;
+  var key = "mdssg-feedback:" + feedback.getAttribute("data-feedback-url");
+  var actions = feedback.querySelector(".doc-feedback-actions");
+  var thanks = feedback.querySelector(".doc-feedback-thanks");
+
+  function showThanks() {
+    if (actions) actions.hidden = true;
+    if (thanks) thanks.hidden = false;
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem(key); } catch (e) {}
+  if (saved) showThanks();
+
+  Array.prototype.forEach.call(feedback.querySelectorAll("[data-feedback]"), function (button) {
+    button.addEventListener("click", function () {
+      try { localStorage.setItem(key, button.getAttribute("data-feedback")); } catch (e) {}
+      showThanks();
+    });
+  });
+})();
+</script>
+<script>
+(function () {
+  if (!document.getElementById("search-input") && !document.querySelector("a.nav-search")) return;
+  function isEditable(el) {
+    return el && (el.closest("input, textarea, select, [contenteditable='true']"));
+  }
+  document.addEventListener("keydown", function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      var search = document.getElementById("search-input");
+      if (search) { search.focus(); search.select(); }
+      else { location.href = "/search/"; }
+      return;
+    }
+    if (e.key === "/" && !isEditable(e.target)) {
+      e.preventDefault();
+      var box = document.getElementById("search-input");
+      if (box) { box.focus(); box.select(); }
+      else { location.href = "/search/"; }
+    }
+  });
+})();
+</script>
 
 </body>
 </html>
@@ -302,16 +722,16 @@
 {{end}}
 </ul>
 {{else}}
-<p class="empty">Nothing here yet.</p>
+<p class="empty">{{t "ui.nothingHere"}}</p>
 {{end}}
 {{end}}
 
 {{define "pagination"}}
 {{if or .Pagination.HasPrev .Pagination.HasNext}}
 <nav class="pagination" aria-label="Pagination">
-  {{if .Pagination.HasPrev}}<a href="{{.Pagination.PrevURL}}">← Newer</a>{{else}}<span></span>{{end}}
-  <span>Page {{.Pagination.Page}} / {{.Pagination.TotalPages}}</span>
-  {{if .Pagination.HasNext}}<a href="{{.Pagination.NextURL}}">Older →</a>{{else}}<span></span>{{end}}
+  {{if .Pagination.HasPrev}}<a href="{{.Pagination.PrevURL}}">{{t "ui.newer"}}</a>{{else}}<span></span>{{end}}
+  <span>{{tf "ui.page" .Pagination.Page .Pagination.TotalPages}}</span>
+  {{if .Pagination.HasNext}}<a href="{{.Pagination.NextURL}}">{{t "ui.older"}}</a>{{else}}<span></span>{{end}}
 </nav>
 {{end}}
 {{end}}
@@ -320,8 +740,19 @@
 <ul class="nav-tree">
 {{range .}}
   <li{{if .Active}} class="active"{{else if .Trail}} class="trail"{{end}}>
-    {{if .URL}}<a href="{{.URL}}"{{if .Active}} aria-current="page"{{end}}>{{.Title}}</a>{{else}}<span class="nav-group">{{.Title}}</span>{{end}}
-    {{if .Children}}{{template "navtree" .Children}}{{end}}
+  {{if .Children}}
+    {{if .URL}}
+      <a href="{{.URL}}"{{if .Active}} aria-current="page"{{end}}>{{.Title}}</a>
+      {{template "navtree" .Children}}
+    {{else}}
+      <details class="nav-group-details"{{if .Trail}} open{{end}}>
+        <summary class="nav-group">{{.Title}}</summary>
+        {{template "navtree" .Children}}
+      </details>
+    {{end}}
+  {{else if .URL}}
+    <a href="{{.URL}}"{{if .Active}} aria-current="page"{{end}}>{{.Title}}</a>
+  {{end}}
   </li>
 {{end}}
 </ul>

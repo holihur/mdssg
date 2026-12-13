@@ -212,6 +212,34 @@ func markNavActive(items []*NavItem, current string) []*NavItem {
 	return out
 }
 
+// scopeNav limits the sidebar to the top-level column that contains current.
+// Columns are groups with children; a standalone top-level link keeps the full
+// tree so that sites without columns behave as before. The returned title is
+// empty when no narrower scope applies.
+func scopeNav(items []*NavItem, current string) ([]*NavItem, string) {
+	for _, item := range items {
+		if len(item.Children) == 0 {
+			continue
+		}
+		if navContainsURL(item, current) {
+			return []*NavItem{item}, item.Title
+		}
+	}
+	return items, ""
+}
+
+func navContainsURL(item *NavItem, current string) bool {
+	if item.URL != "" && navURLMatches(item.URL, current) {
+		return true
+	}
+	for _, child := range item.Children {
+		if navContainsURL(child, current) {
+			return true
+		}
+	}
+	return false
+}
+
 func hasActiveNav(items []*NavItem) bool {
 	for _, item := range items {
 		if item.Active || item.Trail {
@@ -242,4 +270,110 @@ func normalizeNavURL(u string) string {
 		return "/"
 	}
 	return u
+}
+
+// navEntry is a flattened navigation item with its top-level section label.
+type navEntry struct {
+	Title   string
+	URL     string
+	Section string
+}
+
+func flattenNav(items []*NavItem) []navEntry {
+	var out []navEntry
+	var walk func([]*NavItem, string)
+	walk = func(children []*NavItem, section string) {
+		for _, item := range children {
+			entry := navEntry{Title: item.Title, URL: item.URL, Section: section}
+			if entry.URL != "" {
+				out = append(out, entry)
+			}
+			childSection := section
+			if len(item.Children) > 0 {
+				childSection = item.Title
+			}
+			walk(item.Children, childSection)
+		}
+	}
+	walk(items, "")
+	return out
+}
+
+// navNeighbors returns the previous and next linked pages in the flattened
+// navigation order. Callers pass a scoped tree to keep reading order inside a
+// column.
+func navNeighbors(items []*NavItem, current string) (prev, next navEntry, ok bool) {
+	entries := flattenNav(items)
+	for i, entry := range entries {
+		if !navURLMatches(entry.URL, current) {
+			continue
+		}
+		ok = true
+		if i > 0 {
+			prev = entries[i-1]
+		}
+		if i+1 < len(entries) {
+			next = entries[i+1]
+		}
+		return prev, next, ok
+	}
+	return prev, next, false
+}
+
+func navPath(items []*NavItem, url string) []*NavItem {
+	for _, item := range items {
+		if item.URL != "" && navURLMatches(item.URL, url) {
+			return []*NavItem{item}
+		}
+		if path := navPath(item.Children, url); path != nil {
+			return append([]*NavItem{item}, path...)
+		}
+	}
+	return nil
+}
+
+func navPost(entry navEntry) *Post {
+	return &Post{Title: entry.Title, URL: entry.URL}
+}
+
+func breadcrumbsFor(items []*NavItem, url, home, fallback string) []Breadcrumb {
+	crumbs := []Breadcrumb{{Title: home, URL: "/"}}
+	path := navPath(items, url)
+	if len(path) == 0 {
+		if fallback != "" {
+			crumbs = append(crumbs, Breadcrumb{Title: fallback, Current: true})
+		}
+		return crumbs
+	}
+	for i, item := range path {
+		last := i == len(path)-1
+		if last {
+			crumbs = append(crumbs, Breadcrumb{Title: item.Title, Current: true})
+			continue
+		}
+		link := item.URL
+		if link == "" {
+			link = firstNavURL(item.Children)
+		}
+		// Group labels often have no page of their own. Link them to their
+		// first page; if that page is the current one, omit the duplicate
+		// label instead of leaving an inert breadcrumb.
+		if link == "" || navURLMatches(link, url) {
+			continue
+		}
+		crumbs = append(crumbs, Breadcrumb{Title: item.Title, URL: link})
+	}
+	return crumbs
+}
+
+func firstNavURL(items []*NavItem) string {
+	for _, item := range items {
+		if item.URL != "" {
+			return item.URL
+		}
+		if url := firstNavURL(item.Children); url != "" {
+			return url
+		}
+	}
+	return ""
 }

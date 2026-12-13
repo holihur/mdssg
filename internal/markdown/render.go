@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"encoding/base64"
 	"fmt"
 	"html"
 	"strings"
@@ -53,7 +54,7 @@ func renderBlock(b *strings.Builder, n *Node, tight bool) {
 	case CodeBlock:
 		lang := ""
 		if fields := strings.Fields(n.Info); len(fields) > 0 {
-			lang = fields[0]
+			lang = decodeEntities(unescapeMarkdown(fields[0]))
 		}
 		// Mermaid diagrams are marked for server-side rendering at site build
 		// time. Without a renderer they degrade to a plain code block.
@@ -79,6 +80,9 @@ func renderBlock(b *strings.Builder, n *Node, tight bool) {
 		}
 		b.WriteString("</code></pre>\n")
 
+	case Media:
+		renderMedia(b, n)
+
 	case HTMLBlock:
 		b.WriteString(n.Literal)
 		b.WriteString("\n")
@@ -96,14 +100,29 @@ func renderBlock(b *strings.Builder, n *Node, tight bool) {
 			tag = "ol"
 		}
 		b.WriteString("<" + tag)
-		if n.Ordered && n.Start > 1 {
+		if n.Ordered && n.Start != 1 {
 			fmt.Fprintf(b, ` start="%d"`, n.Start)
 		}
 		b.WriteString(">\n")
 		for _, item := range n.Children {
 			b.WriteString("<li>")
-			for _, c := range item.Children {
-				renderBlock(b, c, n.Tight)
+			if len(item.Children) == 0 {
+				b.WriteString("</li>\n")
+				continue
+			}
+			first := item.Children[0]
+			if !n.Tight || first.Kind != Paragraph {
+				b.WriteString("\n")
+			}
+			for j, c := range item.Children {
+				if n.Tight && c.Kind == Paragraph {
+					renderBlock(b, c, true)
+					if j+1 < len(item.Children) {
+						b.WriteString("\n")
+					}
+					continue
+				}
+				renderBlock(b, c, false)
 			}
 			b.WriteString("</li>\n")
 		}
@@ -125,6 +144,38 @@ func renderBlock(b *strings.Builder, n *Node, tight bool) {
 		}
 		b.WriteString("</table>\n")
 	}
+}
+
+func renderMedia(b *strings.Builder, n *Node) {
+	if n.Format == "text" {
+		b.WriteString(`<pre class="plugin-output plugin-text"><code>`)
+		b.WriteString(escapeText(n.Literal))
+		b.WriteString("</code></pre>\n")
+		return
+	}
+	mime := ""
+	switch n.Format {
+	case "png":
+		mime = "image/png"
+	case "jpeg", "jpg":
+		mime = "image/jpeg"
+	case "svg":
+		mime = "image/svg+xml"
+	default:
+		return
+	}
+	b.WriteString(`<figure class="plugin-output"><img src="data:`)
+	b.WriteString(mime)
+	b.WriteString(`;base64,`)
+	b.WriteString(base64.StdEncoding.EncodeToString(n.Data))
+	b.WriteString(`" alt="`)
+	b.WriteString(html.EscapeString(n.Alt))
+	b.WriteString(`"`)
+	if n.Width > 0 {
+		fmt.Fprintf(b, ` style="max-width:%dpx"`, n.Width)
+	}
+	b.WriteString(` loading="lazy" decoding="async"></figure>`)
+	b.WriteString("\n")
 }
 
 func renderTableRow(b *strings.Builder, row *Node, aligns []string, header bool) {
@@ -149,7 +200,7 @@ func renderInlines(b *strings.Builder, nodes []*Node) {
 	for _, n := range nodes {
 		switch n.Kind {
 		case Text:
-			b.WriteString(escapeText(html.UnescapeString(n.Literal)))
+			b.WriteString(escapeText(n.Literal))
 		case Code:
 			b.WriteString("<code>")
 			b.WriteString(escapeText(n.Literal))
@@ -172,7 +223,7 @@ func renderInlines(b *strings.Builder, nodes []*Node) {
 			b.WriteString(`"`)
 			if n.Title != "" {
 				b.WriteString(` title="`)
-				b.WriteString(html.EscapeString(n.Title))
+				b.WriteString(escapeAttr(n.Title))
 				b.WriteString(`"`)
 			}
 			b.WriteString(">")
@@ -182,11 +233,11 @@ func renderInlines(b *strings.Builder, nodes []*Node) {
 			b.WriteString(`<img src="`)
 			b.WriteString(escapeURL(n.Dest))
 			b.WriteString(`" alt="`)
-			b.WriteString(html.EscapeString(plainInline(n.Children)))
+			b.WriteString(escapeAttr(plainInline(n.Children)))
 			b.WriteString(`"`)
 			if n.Title != "" {
 				b.WriteString(` title="`)
-				b.WriteString(html.EscapeString(n.Title))
+				b.WriteString(escapeAttr(n.Title))
 				b.WriteString(`"`)
 			}
 			b.WriteString(">")
@@ -209,10 +260,10 @@ func renderInlines(b *strings.Builder, nodes []*Node) {
 	}
 }
 
-// escapeText escapes text content. Unlike html.EscapeString it leaves quotes
-// and apostrophes untouched, which keeps generated markup readable.
+// escapeText escapes text content. Apostrophes are left untouched; quotes are
+// escaped to match CommonMark's HTML output.
 func escapeText(s string) string {
-	if !strings.ContainsAny(s, "&<>") {
+	if !strings.ContainsAny(s, "&<>\"") {
 		return s
 	}
 	var b strings.Builder
@@ -225,6 +276,27 @@ func escapeText(s string) string {
 			b.WriteString("&lt;")
 		case '>':
 			b.WriteString("&gt;")
+		case '"':
+			b.WriteString("&quot;")
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String()
+}
+
+func escapeAttr(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '&':
+			b.WriteString("&amp;")
+		case '<':
+			b.WriteString("&lt;")
+		case '>':
+			b.WriteString("&gt;")
+		case '"':
+			b.WriteString("&quot;")
 		default:
 			b.WriteByte(s[i])
 		}
@@ -253,11 +325,23 @@ func escapeURL(s string) string {
 		case '>':
 			b.WriteString("&gt;")
 		case '"':
-			b.WriteString("&quot;")
+			b.WriteString("%22")
 		case ' ':
 			b.WriteString("%20")
+		case '\\':
+			b.WriteString("%5C")
+		case '[':
+			b.WriteString("%5B")
+		case ']':
+			b.WriteString("%5D")
+		case '`':
+			b.WriteString("%60")
 		default:
-			b.WriteByte(s[i])
+			if s[i] < 0x80 {
+				b.WriteByte(s[i])
+			} else {
+				fmt.Fprintf(&b, "%%%02X", s[i])
+			}
 		}
 	}
 	return b.String()
@@ -285,9 +369,9 @@ func safeURL(s string) string {
 		}
 	}
 	switch scheme {
-	case "http", "https", "mailto", "ftp", "ftps", "tel", "irc", "ircs", "news", "xmpp", "magnet":
-		return clean
-	default:
+	case "javascript", "vbscript", "data", "file":
 		return "#"
+	default:
+		return clean
 	}
 }

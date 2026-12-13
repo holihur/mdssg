@@ -1084,8 +1084,8 @@ func TestSiteNavTreeFromContent(t *testing.T) {
 			t.Errorf("post page missing %q", want)
 		}
 	}
-	if strings.Count(page, `aria-current="page"`) != 1 {
-		t.Errorf("aria-current should mark exactly one tree node")
+	if !strings.Contains(page, `href="/posts/guides/start/" aria-current="page"`) {
+		t.Errorf("active tree node missing aria-current")
 	}
 }
 
@@ -1178,5 +1178,58 @@ func TestInvalidMermaidFailsBuild(t *testing.T) {
 	}
 	if _, err := BuildSite(cfg, BuildOptions{}); err == nil || !(strings.Contains(err.Error(), "inherited") || strings.Contains(err.Error(), "invalid syntax") || strings.Contains(err.Error(), "unrecognised")) {
 		t.Fatalf("invalid Mermaid should fail the build with a diagnostic, got %v", err)
+	}
+}
+
+func TestSearchPageAndDocChrome(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "site.json"), `{"title":"Docs","language":"zh-CN","baseURL":""}`)
+	writeTestFile(t, filepath.Join(dir, "side.md"), "- 入门\n  - [概览](/posts/docs/)\n  - [安装](/posts/docs/install/)\n")
+	writeTestFile(t, filepath.Join(dir, "content", "docs", "index.md"), "---\ntitle: 概览\n---\n\n## 介绍\n\n正文。\n")
+	writeTestFile(t, filepath.Join(dir, "content", "docs", "install.md"), "---\ntitle: 安装\n---\n\n## 步骤\n\n正文。\n")
+
+	cfg, err := LoadConfig(filepath.Join(dir, "site.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildSite(cfg, BuildOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	index, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "search.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"pages"`, `"title":"概览"`, `"url":"/posts/docs/"`} {
+		if !strings.Contains(string(index), want) {
+			t.Errorf("search.json missing %q", want)
+		}
+	}
+	searchPage, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "search", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(searchPage), `id="search-input"`) {
+		t.Error("search page missing input")
+	}
+
+	page, err := os.ReadFile(filepath.Join(cfg.OutputPath(), "posts", "docs", "install", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	for _, want := range []string{
+		`class="breadcrumbs"`,
+		`class="post-mobile-bar"`,
+		`class="mobile-nav"`,
+		`href="/posts/docs/install/" aria-current="page"`,
+		`href="/posts/docs/"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("post page missing %q", want)
+		}
+	}
+	// Prev/next follow the side.md order, not the date order.
+	if !strings.Contains(html, `class="prev" href="/posts/docs/"`) {
+		t.Error("previous doc should come from navigation order")
 	}
 }

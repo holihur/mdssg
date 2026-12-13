@@ -1,45 +1,91 @@
 {{template "header" .}}
+<div class="reading-progress" aria-hidden="true"><span></span></div>
+{{if or .Nav .Post.ShowTOC}}
+<div class="post-mobile-bar">
+  {{if .Nav}}<button type="button" data-mobile-open="tree">{{t "ui.mobileTree"}}</button>{{end}}
+  {{if .Post.ShowTOC}}<button type="button" data-mobile-open="toc">{{t "ui.mobileToc"}}</button>{{end}}
+</div>
+{{end}}
 <div class="post-layout{{if .Nav}} has-tree{{end}}{{if .Post.ShowTOC}} has-toc{{end}}">
 {{if .Nav}}
-<nav class="site-nav" aria-label="Site pages">
+<nav class="site-nav" aria-label="{{t "nav.sitePages"}}">
+{{if .NavTitle}}
+{{template "navtree" .Nav}}
+{{else}}
 <details class="site-tree">
-  <summary>All pages</summary>
+  <summary>{{t "ui.allPages"}}</summary>
   {{template "navtree" .Nav}}
 </details>
+{{end}}
 </nav>
 {{end}}
 <article class="post">
   <header class="post-header">
+    {{if .Breadcrumbs}}
+    <nav class="breadcrumbs" aria-label="{{t "ui.breadcrumb"}}">
+      {{range $i, $c := .Breadcrumbs}}{{if $i}}<span class="breadcrumb-sep" aria-hidden="true">›</span>{{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Title}}</a>{{else if $c.Current}}<span aria-current="page">{{$c.Title}}</span>{{else}}<span>{{$c.Title}}</span>{{end}}{{end}}
+    </nav>
+    {{end}}
     <h1>{{.Post.Title}}</h1>
     <p class="meta">
       {{if .Post.DateDisplay}}<time datetime="{{.Post.DateISO}}">{{.Post.DateDisplay}}</time>{{end}}
-      {{if .Post.ReadingTime}}<span>{{.Post.ReadingTime}} min read</span>{{end}}
-      {{if .Post.WordCount}}<span>{{.Post.WordCount}} words</span>{{end}}
+      {{if .Post.UpdatedDisplay}}<span>{{t "ui.lastUpdated"}} {{.Post.UpdatedDisplay}}</span>{{end}}
+      {{if .Post.ReadingTime}}<span>{{.Post.ReadingTime}} {{t "ui.minRead"}}</span>{{end}}
+      {{if .Post.WordCount}}<span>{{.Post.WordCount}} {{t "ui.words"}}</span>{{end}}
     </p>
     {{if .Post.Tags}}<p class="tags">{{range .Post.Tags}}<a class="tag" href="{{.URL}}">{{.Name}}</a>{{end}}</p>{{end}}
     {{if or .Post.PDFURL .Post.MarkdownURL}}
     <details class="post-actions">
-      <summary aria-label="Export options">Export</summary>
+      <summary aria-label="{{t "ui.exportOptions"}}">{{t "ui.export"}}</summary>
       <div class="post-actions-menu">
-        {{if .Post.PDFURL}}<a href="{{.Post.PDFURL}}" download>Download PDF</a>{{end}}
-        {{if .Post.MarkdownURL}}<a href="{{.Post.MarkdownURL}}" type="text/markdown">Raw Markdown</a>{{end}}
+        {{if .Post.PDFURL}}<a href="{{.Post.PDFURL}}" download>{{t "ui.downloadPDF"}}</a>{{end}}
+        {{if .Post.MarkdownURL}}<a href="{{.Post.MarkdownURL}}" type="text/markdown">{{t "ui.rawMarkdown"}}</a>{{end}}
       </div>
     </details>
     {{end}}
+    <button type="button" class="reading-bookmark" data-reading-bookmark hidden></button>
   </header>
   <div class="content">{{.Post.Content}}</div>
   {{if or .PrevPost .NextPost}}
-  <nav class="post-nav" aria-label="Post navigation">
+  <nav class="post-nav" aria-label="{{t "nav.post"}}">
     {{if .PrevPost}}<a class="prev" href="{{.PrevPost.URL}}">← {{.PrevPost.Title}}</a>{{else}}<span></span>{{end}}
     {{if .NextPost}}<a class="next" href="{{.NextPost.URL}}">{{.NextPost.Title}} →</a>{{end}}
   </nav>
   {{end}}
+  <section class="doc-feedback" data-feedback-url="{{.Post.URL}}">
+    <p>{{t "ui.helpful"}}</p>
+    <div class="doc-feedback-actions">
+      <button type="button" data-feedback="yes">{{t "ui.yes"}}</button>
+      <button type="button" data-feedback="no">{{t "ui.no"}}</button>
+    </div>
+    <p class="doc-feedback-thanks" hidden>{{t "ui.thanks"}}</p>
+  </section>
 </article>
 {{if .Post.ShowTOC}}
-<details class="toc" aria-label="Table of contents">
-  <summary>On this page</summary>
+<details class="toc" aria-label="{{t "ui.tableOfContents"}}">
+  <summary>{{t "ui.onThisPage"}}</summary>
   {{template "toc" .Post.TOC}}
 </details>
 {{end}}
 </div>
+
+{{if or .Nav .Post.ShowTOC}}
+<div class="mobile-nav" id="mobile-nav" hidden>
+  <div class="mobile-nav-backdrop" data-mobile-close></div>
+  <div class="mobile-nav-panel" role="dialog" aria-modal="true" aria-labelledby="mobile-nav-title">
+    <div class="mobile-nav-head">
+      <h2 id="mobile-nav-title">{{if .NavTitle}}{{.NavTitle}}{{else}}{{t "ui.navigation"}}{{end}}</h2>
+      <button type="button" class="mobile-nav-close" data-mobile-close aria-label="{{t "ui.close"}}">×</button>
+    </div>
+    <div class="mobile-nav-tabs" role="tablist">
+      {{if .Nav}}<button type="button" role="tab" data-mobile-tab="tree" aria-selected="true">{{t "ui.mobileTree"}}</button>{{end}}
+      {{if .Post.ShowTOC}}<button type="button" role="tab" data-mobile-tab="toc" aria-selected="{{if not .Nav}}true{{else}}false{{end}}">{{t "ui.mobileToc"}}</button>{{end}}
+    </div>
+    {{if .Nav}}<div class="mobile-nav-body" data-mobile-panel="tree">{{template "navtree" .Nav}}</div>{{end}}
+    {{if .Post.ShowTOC}}<div class="mobile-nav-body" data-mobile-panel="toc"{{if .Nav}} hidden{{end}}>{{template "toc" .Post.TOC}}</div>{{end}}
+  </div>
+</div>
+{{end}}
+
+<button type="button" class="back-to-top" aria-label="{{t "ui.backToTop"}}" hidden>↑</button>
 {{template "footer" .}}

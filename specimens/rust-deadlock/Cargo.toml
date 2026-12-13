@@ -1,0 +1,12 @@
+[package]
+name = "rust-deadlock"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "deadlock"
+path = "src/main.rs"
+
+[[bin]]
+name = "fixed"
+path = "src/bin/fixed.rs"

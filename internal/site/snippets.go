@@ -22,6 +22,9 @@ func loadSnippet(cfg *Config, path string) (template.HTML, error) {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	doc := markdown.Parse(string(data))
+	if err := resolvePlugins(cfg, doc); err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
 	content, err := renderMermaidHTML(doc.HTML(), cfg.MermaidEnabled())
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
