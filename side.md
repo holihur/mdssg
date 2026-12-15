@@ -294,5 +294,45 @@
       - [工程检查清单](/posts/amber-book/freertos/appendix/checklist/)
 
 
+  - 电子电路
+    - [电子电路：从入门到画板到产品](/posts/amber-book/electronics/)
+    - 入门
+      - [01 电、安全与工具](/posts/amber-book/electronics/basics/safety-tools/)
+      - [02 电压、电流、电阻与欧姆定律](/posts/amber-book/electronics/basics/ohm-law/)
+      - [03 电容、电感与去耦](/posts/amber-book/electronics/basics/capacitor-inductor/)
+      - [04 二极管、三极管与 MOSFET](/posts/amber-book/electronics/basics/diode-transistor-mos/)
+      - [05 电源：LDO、DC-DC 与电池](/posts/amber-book/electronics/basics/power/)
+      - [06 数字逻辑、电平与单片机](/posts/amber-book/electronics/basics/digital-mcu/)
+      - [07 读原理图与识别元器件](/posts/amber-book/electronics/basics/schematic-components/)
+      - [08 面包板、洞洞板与焊接](/posts/amber-book/electronics/basics/breadboard-soldering/)
+    - 画板
+      - [01 EDA 与原理图工程](/posts/amber-book/electronics/design/eda-schematic/)
+      - [02 元件封装与选型](/posts/amber-book/electronics/design/package-selection/)
+      - [03 MCU 最小系统](/posts/amber-book/electronics/design/mcu-minimal/)
+      - [04 电源树与保护电路](/posts/amber-book/electronics/design/power-tree-protection/)
+      - [05 接口、通信与电平转换](/posts/amber-book/electronics/design/interfaces-levels/)
+      - [06 PCB 布局布线基础](/posts/amber-book/electronics/design/pcb-layout/)
+      - [07 地、电源完整性与信号完整性](/posts/amber-book/electronics/design/ground-si/)
+      - [08 DRC/DFM、Gerber 与打样](/posts/amber-book/electronics/design/drc-dfm-gerber/)
+    - 调试
+      - [01 上电前检查与首次上电](/posts/amber-book/electronics/bringup/pre-power/)
+      - [02 电源、时钟与复位调试](/posts/amber-book/electronics/bringup/power-clock-reset/)
+      - [03 万用表、示波器与逻辑分析仪](/posts/amber-book/electronics/bringup/instruments/)
+      - [04 接口与固件联调](/posts/amber-book/electronics/bringup/firmware-bringup/)
+      - [05 EMC/ESD、可靠性与故障排查](/posts/amber-book/electronics/bringup/emc-reliability/)
+    - 产品
+      - [01 需求、规格与风险](/posts/amber-book/electronics/product/requirements/)
+      - [02 选型、BOM、成本与供应链](/posts/amber-book/electronics/product/bom-supply/)
+      - [03 外壳、结构与连接器](/posts/amber-book/electronics/product/enclosure-connectors/)
+      - [04 认证、安规与合规](/posts/amber-book/electronics/product/certification/)
+      - [05 测试治具、小批量与产线](/posts/amber-book/electronics/product/test-fixture-production/)
+      - [06 版本、文档与综合项目](/posts/amber-book/electronics/product/version-project/)
+    - 参考速查
+      - [公式、单位与常用电路](/posts/amber-book/electronics/reference/formulas/)
+      - [封装、接口与电平速查](/posts/amber-book/electronics/reference/packages-interfaces/)
+      - [仪表与调试速查](/posts/amber-book/electronics/reference/instruments/)
+      - [设计检查清单与术语表](/posts/amber-book/electronics/reference/checklist-glossary/)
+
+
 - 项目
   - [Changelog](/changelog/)
