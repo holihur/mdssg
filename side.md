@@ -251,5 +251,48 @@
     - [判断版本史](/posts/amber-book/changes/)
     - [001 零依赖](/posts/amber-book/changes/zero-dependency/)
     - [002 多个投影](/posts/amber-book/changes/projections/)
+  - FreeRTOS
+    - [FreeRTOS 目录](/posts/amber-book/freertos/)
+    - 入门
+      - [入门卷导览](/posts/amber-book/freertos/basics/)
+      - [01 工具链与第一个任务](/posts/amber-book/freertos/basics/toolchain/)
+      - [02 任务、栈与生命周期](/posts/amber-book/freertos/basics/tasks/)
+      - [03 调度器、Tick 与时间片](/posts/amber-book/freertos/basics/scheduler/)
+      - [04 队列与消息传递](/posts/amber-book/freertos/basics/queues/)
+      - [05 信号量、互斥量与优先级反转](/posts/amber-book/freertos/basics/sync/)
+      - [06 事件组与任务通知](/posts/amber-book/freertos/basics/events-notify/)
+      - [07 软件定时器](/posts/amber-book/freertos/basics/timers/)
+      - [08 中断、临界区与延迟处理](/posts/amber-book/freertos/basics/interrupts/)
+      - [09 内存管理与栈溢出](/posts/amber-book/freertos/basics/memory/)
+      - [10 断言、诊断与启动故障](/posts/amber-book/freertos/basics/diagnostics/)
+    - 工程实践
+      - [工程实践卷导览](/posts/amber-book/freertos/practice/)
+      - [01 工程结构与配置管理](/posts/amber-book/freertos/practice/project-layout/)
+      - [02 BSP、驱动与中断边界](/posts/amber-book/freertos/practice/bsp-drivers/)
+      - [03 常用任务架构与通信模式](/posts/amber-book/freertos/practice/patterns/)
+      - [04 调试、Trace 与现场诊断](/posts/amber-book/freertos/practice/debugging/)
+      - [05 低功耗与 Tickless Idle](/posts/amber-book/freertos/practice/low-power/)
+      - [06 测试、HIL 与 CI](/posts/amber-book/freertos/practice/testing/)
+      - [07 Bootloader、OTA 与可靠性](/posts/amber-book/freertos/practice/ota-bootloader/)
+      - [08 性能、延迟与容量](/posts/amber-book/freertos/practice/performance/)
+      - [09 安全与功能安全实践](/posts/amber-book/freertos/practice/security/)
+      - [10 综合项目：多传感器数据采集终端](/posts/amber-book/freertos/practice/project/)
+    - 参考手册
+      - [参考手册卷导览](/posts/amber-book/freertos/reference/)
+      - [A FreeRTOSConfig.h 配置速查](/posts/amber-book/freertos/reference/config/)
+      - [B 类型、宏与命名约定](/posts/amber-book/freertos/reference/types/)
+      - [C 任务 API](/posts/amber-book/freertos/reference/task-api/)
+      - [D 队列、信号量与事件组 API](/posts/amber-book/freertos/reference/queue-sync-api/)
+      - [E 定时器与任务通知 API](/posts/amber-book/freertos/reference/timer-notify-api/)
+      - [F 内存与栈 API](/posts/amber-book/freertos/reference/memory-api/)
+      - [G 中断与临界区 API](/posts/amber-book/freertos/reference/isr-api/)
+      - [H 移植层与 Cortex-M 中断优先级](/posts/amber-book/freertos/reference/porting/)
+      - [I CMSIS-RTOS2 对照](/posts/amber-book/freertos/reference/cmsis/)
+      - [J 诊断、错误码与常见问题](/posts/amber-book/freertos/reference/diagnostics/)
+    - 附录
+      - [术语表](/posts/amber-book/freertos/appendix/glossary/)
+      - [工程检查清单](/posts/amber-book/freertos/appendix/checklist/)
+
+
 - 项目
   - [Changelog](/changelog/)
