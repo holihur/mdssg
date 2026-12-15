@@ -334,5 +334,48 @@
       - [设计检查清单与术语表](/posts/amber-book/electronics/reference/checklist-glossary/)
 
 
+  - 操作系统
+    - [操作系统：从零写一个内核](/posts/amber-book/os/)
+    - 基础
+      - [基础卷导览](/posts/amber-book/os/basics/)
+      - [01 全景与学习路线](/posts/amber-book/os/basics/overview/)
+      - [02 工具链、QEMU 与第一个裸机程序](/posts/amber-book/os/basics/toolchain-qemu/)
+      - [03 RISC-V 执行环境、CSR 与汇编](/posts/amber-book/os/basics/riscv-asm/)
+      - [04 链接脚本、启动流程与内存布局](/posts/amber-book/os/basics/linker-boot/)
+      - [05 UART 控制台与早期调试](/posts/amber-book/os/basics/uart-debug/)
+      - [06 中断、异常与陷阱入口](/posts/amber-book/os/basics/traps/)
+    - 内核
+      - [内核卷导览](/posts/amber-book/os/kernel/)
+      - [01 物理内存分配器](/posts/amber-book/os/kernel/phys-alloc/)
+      - [02 虚拟内存与 Sv39 页表](/posts/amber-book/os/kernel/vm-sv39/)
+      - [03 内核堆与对象管理](/posts/amber-book/os/kernel/kheap/)
+      - [04 上下文切换与任务](/posts/amber-book/os/kernel/context-switch/)
+      - [05 调度器与时间片](/posts/amber-book/os/kernel/scheduler/)
+      - [06 系统调用与用户态](/posts/amber-book/os/kernel/syscall/)
+      - [07 进程：ELF、fork/exec/wait](/posts/amber-book/os/kernel/process/)
+      - [08 文件系统与块设备](/posts/amber-book/os/kernel/fs/)
+    - 进阶
+      - [进阶卷导览](/posts/amber-book/os/advanced/)
+      - [01 设备驱动与中断下半部](/posts/amber-book/os/advanced/drivers/)
+      - [02 锁、同步与并发](/posts/amber-book/os/advanced/locks/)
+      - [03 管道、终端与基本 IPC](/posts/amber-book/os/advanced/ipc/)
+      - [04 信号与用户态异常](/posts/amber-book/os/advanced/signals/)
+      - [05 SMP、多核与原子性](/posts/amber-book/os/advanced/smp/)
+      - [06 可移植性、性能与安全边界](/posts/amber-book/os/advanced/portability/)
+    - 工程
+      - [工程卷导览](/posts/amber-book/os/engineering/)
+      - [01 构建系统、测试与 CI](/posts/amber-book/os/engineering/build-test/)
+      - [02 调试：QEMU/GDB/panic](/posts/amber-book/os/engineering/debugging/)
+      - [03 用户程序、shell 与 POSIX 子集](/posts/amber-book/os/engineering/userspace/)
+      - [04 项目：从启动到 shell](/posts/amber-book/os/engineering/project/)
+      - [05 路线：网络、图形、容器与虚拟化](/posts/amber-book/os/engineering/roadmap/)
+    - 参考速查
+      - [参考速查导览](/posts/amber-book/os/reference/)
+      - [CSR、寄存器与 SBI 速查](/posts/amber-book/os/reference/csr-sbi/)
+      - [页表、异常与系统调用速查](/posts/amber-book/os/reference/tables/)
+      - [构建、运行与排错命令](/posts/amber-book/os/reference/commands/)
+      - [术语与检查清单](/posts/amber-book/os/reference/glossary-checklist/)
+
+
 - 项目
   - [Changelog](/changelog/)
